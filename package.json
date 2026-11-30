@@ -60,5 +60,8 @@
     "vite": "^8.1.0"
   },
   "author": "nichoth <nichoth@nichoth.com> (https://nichoth.com)",
-  "license": "SEE LICENSE IN LICENSE"
+  "license": "SEE LICENSE IN LICENSE",
+  "dependencies": {
+    "@substrate-system/stream": "^0.0.9"
+  }
 }
