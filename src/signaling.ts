@@ -130,14 +130,33 @@ export function fromMessagePort<T = unknown> (
     port:MessagePort,
     opts?:AdapterOptions<T>
 ):Signaling {
-    const signaling = fromCallbacks<T>({
-        send: data => port.postMessage(data),
-        onMessage: onData => {
-            const listener = (ev:MessageEvent) => onData(ev.data)
-            port.addEventListener('message', listener)
-            return () => port.removeEventListener('message', listener)
-        }
-    }, opts)
+    const signaling = fromCallbacks<T>(cloneCallbacks(port), opts)
     port.start()
     return signaling
+}
+
+/**
+ * Signaling over a `BroadcastChannel` (structured clone). Every other
+ * instance with the same name receives what this one posts, so use one
+ * name per pair of peers, or a `filter`.
+ */
+export function fromBroadcastChannel<T = unknown> (
+    bc:BroadcastChannel,
+    opts?:AdapterOptions<T>
+):Signaling {
+    return fromCallbacks<T>(cloneCallbacks(bc), opts)
+}
+
+/**
+ * Callbacks over anything that posts and receives structured clones.
+ */
+function cloneCallbacks<T> (target:MessagePort|BroadcastChannel):Callbacks<T> {
+    return {
+        send: data => target.postMessage(data),
+        onMessage: onData => {
+            const listener = (ev:MessageEvent) => onData(ev.data)
+            target.addEventListener('message', listener)
+            return () => target.removeEventListener('message', listener)
+        }
+    }
 }

@@ -1,6 +1,10 @@
 import { test } from '@substrate-system/tapzero'
 import { connect } from '#rtc'
-import { fromMessagePort, fromCallbacks } from '../src/signaling.js'
+import {
+    fromMessagePort,
+    fromCallbacks,
+    fromBroadcastChannel
+} from '../src/signaling.js'
 import { loopback } from './helpers.js'
 import { roundTrip, closeBoth } from './roles.js'
 
@@ -57,4 +61,18 @@ test('connect() over an in-memory emitter with fromCallbacks', async t => {
     ])
     t.ok(await roundTrip(a, b), 'data round-trips both ways')
     await closeBoth(a, b)
+})
+
+test('connect() over two BroadcastChannels with one name', async t => {
+    const name = 'rtcstream-test-' + Math.random()
+    const bcA = new BroadcastChannel(name)
+    const bcB = new BroadcastChannel(name)
+    const [a, b] = await Promise.all([
+        connect({ signaling:loopback(fromBroadcastChannel(bcA)) }),
+        connect({ signaling:loopback(fromBroadcastChannel(bcB)) })
+    ])
+    t.ok(await roundTrip(a, b), 'data round-trips both ways')
+    await closeBoth(a, b)
+    bcA.close()
+    bcB.close()
 })
