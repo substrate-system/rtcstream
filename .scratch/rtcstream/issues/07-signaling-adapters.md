@@ -24,28 +24,28 @@ relies on this.
 **Touches:** `src/signaling.ts` (three adapters, shared adapter option
 type); `test/index.ts`.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Two `connect()` calls over the two ports of a `MessageChannel`
+- [x] Two `connect()` calls over the two ports of a `MessageChannel`
       (via `fromMessagePort`) resolve and round-trip data (browser and
       Node suites).
-- [ ] Two `connect()` calls over an in-memory emitter (via
+- [x] Two `connect()` calls over an in-memory emitter (via
       `fromCallbacks`) resolve and round-trip data.
-- [ ] Two `connect()` calls over two `BroadcastChannel` instances with
+- [x] Two `connect()` calls over two `BroadcastChannel` instances with
       the same name (via `fromBroadcastChannel`) resolve and round-trip
       data (browser suite).
-- [ ] With a `filter`, unrelated messages injected on the shared
+- [x] With a `filter`, unrelated messages injected on the shared
       transport do not reach `connect()`, and the connection still
       succeeds.
 - [x] Custom `encode`/`decode` are applied: the raw transport sees the
       encoded form, and the connection still succeeds.
-- [ ] Cancelling a `fromCallbacks` readable calls the unsubscribe
+- [x] Cancelling a `fromCallbacks` readable calls the unsubscribe
       function returned by `onMessage`.
-- [ ] Late join over `BroadcastChannel` (browser suite): the first
+- [x] Late join over `BroadcastChannel` (browser suite): the first
       peer calls `connect()` with `polite` omitted and writes its
       `hello`. Only then is the second peer's `BroadcastChannel` and
       adapter created and its `connect()` called. Both resolve and
       round-trip data.
-- [ ] A message posted on a transport after its adapter is created,
+- [x] A message posted on a transport after its adapter is created,
       but before the adapter's readable is read, is still delivered
       when the readable is read.

@@ -27,27 +27,27 @@ the close flush interact), so it is sequenced after it.
 **Touches:** `src/index.ts` (`fromDataChannel` lifecycle, `connect`
 teardown and `signal` handling); `test/index.ts`.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Writing a large final burst then calling `writable.close()`
+- [x] Writing a large final burst then calling `writable.close()`
       delivers every message to the remote before the remote readable
       ends.
-- [ ] `writable.abort()` on one side closes the channel: the remote
+- [x] `writable.abort()` on one side closes the channel: the remote
       readable ends and local `closed` settles.
-- [ ] `readable.cancel()` on one side closes the channel.
-- [ ] After a remote close, the local readable ends normally and a
+- [x] `readable.cancel()` on one side closes the channel.
+- [x] After a remote close, the local readable ends normally and a
       local write rejects.
-- [ ] Closing the channel created by `connect()` leads to
+- [x] Closing the channel created by `connect()` leads to
       `pc.connectionState` becoming `'closed'`, while a channel wrapped
       by `fromDataChannel` leaves its peer connection open.
-- [ ] Forcing the connection to fail (for example closing the remote
+- [x] Forcing the connection to fail (for example closing the remote
       peer connection abruptly, or dispatching an error on the channel)
       errors both streams and rejects `closed`.
-- [ ] An `AbortSignal` aborted before the remote peer ever answers
+- [x] An `AbortSignal` aborted before the remote peer ever answers
       rejects `connect()` with the abort reason (assert on type) and
       leaves the peer connection closed.
-- [ ] An `AbortSignal` aborted after open closes the connection and
+- [x] An `AbortSignal` aborted after open closes the connection and
       settles `closed`.
-- [ ] After `connect()` closes, the caller's signaling readable and
+- [x] After `connect()` closes, the caller's signaling readable and
       writable are unlocked and not closed (a fresh reader and writer
       can be acquired).
