@@ -150,3 +150,12 @@ import `node-datachannel`.
   host candidates, so add an init script that patches
   `BroadcastChannel.prototype.postMessage` to also post a `127.0.0.1`
   copy of each candidate.
+## README
+
+- The README documents every public export with an example. When a
+  signature in `src/` changes, update the README too.
+- To check that README examples match the source, paste them into a
+  scratch `.ts` file that imports from `../src/*.js`, and run `npx tsc
+  --ignoreConfig --noEmit --strict --module nodenext --moduleResolution
+  nodenext --lib es2022,dom,dom.iterable,dom.asynciterable <file>`.
+  Delete the file afterwards, or lint picks it up.
