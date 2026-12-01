@@ -30,7 +30,7 @@ types, `connect` pass-through of `highWaterMark`,
 
 **Status:** ready-for-agent
 
-- [ ] A burst of writes totalling several times `highWaterMark` (for
+- [x] A burst of writes totalling several times `highWaterMark` (for
       example 8 MiB in 16 KiB messages) completes, and the receiver
       reads every byte in order (browser and Node suites).
 - [ ] While the burst is in flight, a pending `writer.write()` promise
@@ -40,7 +40,7 @@ types, `connect` pass-through of `highWaterMark`,
 - [ ] With `fromDataChannel(dc, {maxMessageSize})`, a write larger than
       the limit rejects, and a subsequent small write on the same
       writable still arrives.
-- [ ] Through `connect()`, a write larger than
+- [x] Through `connect()`, a write larger than
       `pc.sctp.maxMessageSize` rejects and the channel stays open.
 - [ ] With `maxQueued: n`, sending more than `n` messages to a peer that
       never reads errors that peer's readable and closes the channel.
