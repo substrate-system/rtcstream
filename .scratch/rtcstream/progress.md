@@ -13,7 +13,10 @@ Started: 2026-12-01T05:30:16.489Z
 - [ ] 03-automatic-role-selection-and-glare.md
 - [ ] 04-flow-control.md
 - [ ] 05-close-abort-error-lifecycle.md
-- [ ] 06-chunk-util.md
+- [x] 06-chunk-util.md
+  branch: rtcstream--rtcstream-06-chunk-util
+  exit: 0
+  completed: 2026-12-01T06:15:12.007Z
 - [ ] 07-signaling-adapters.md
 - [ ] 08-fromwebsocket-cross-runtime.md
 - [ ] 09-two-tab-demo.md
