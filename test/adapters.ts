@@ -117,3 +117,34 @@ test('filter drops unrelated messages on a shared transport', async t => {
     t.ok(read.every(filter), 'no unrelated message reached connect()')
     await closeBoth(a, b)
 })
+
+test('custom encode and decode are applied', async t => {
+    const mc = new MessageChannel()
+    const raw:unknown[] = []
+    // record what reaches each raw port
+    for (const port of [mc.port1, mc.port2]) {
+        port.addEventListener('message', ev => raw.push(ev.data))
+    }
+    let decoded = 0
+    const opts = {
+        encode:(msg:SignalMessage) => JSON.stringify(msg),
+        decode:(data:string) => {
+            decoded++
+            return JSON.parse(data)
+        }
+    }
+    const [a, b] = await Promise.all([
+        connect({ signaling:loopback(fromMessagePort(mc.port1, opts)) }),
+        connect({ signaling:loopback(fromMessagePort(mc.port2, opts)) })
+    ])
+    t.ok(await roundTrip(a, b), 'data round-trips both ways')
+    t.ok(raw.length > 0, 'the transport carried messages')
+    t.ok(
+        raw.every(data => typeof data === 'string'),
+        'the transport sees only the encoded form'
+    )
+    t.equal(decoded, raw.length, 'every received message is decoded')
+    await closeBoth(a, b)
+    mc.port1.close()
+    mc.port2.close()
+})
