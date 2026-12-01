@@ -56,3 +56,11 @@ import `node-datachannel`.
   `test/chunk.ts`). Import it from `test/index.ts` above the `all done`
   test so it runs in every suite. Property-style tests use a seeded
   PRNG, so a failure can be replayed.
+- To observe or perturb signaling in a test, wrap a pair with `tap()`
+  from `test/helpers.ts`: it records every written message, can
+  rewrite or drop writes, and can inject messages into the readable.
+  `connect()` runs the `hello` tie-break before it creates the peer
+  connection, so nothing but `hello` is written until roles settle.
+- A broken signaling protocol that ping-pongs through `pair()` runs on
+  microtasks only, so it starves the event loop and the Node watchdog
+  never fires. Run such experiments under `timeout`.
