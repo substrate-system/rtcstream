@@ -10,7 +10,10 @@ Started: 2026-12-01T05:30:16.489Z
   branch: rtcstream--rtcstream-02-connect-over-pair-explicit-polite
   exit: 0
   completed: 2026-12-01T06:14:03.785Z
-- [ ] 03-automatic-role-selection-and-glare.md
+- [x] 03-automatic-role-selection-and-glare.md
+  branch: rtcstream--rtcstream-03-automatic-role-selection-and-glare
+  exit: 0
+  completed: 2026-12-01T06:34:17.862Z
 - [ ] 04-flow-control.md
 - [ ] 05-close-abort-error-lifecycle.md
 - [x] 06-chunk-util.md

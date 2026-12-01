@@ -74,3 +74,11 @@ import `node-datachannel`.
 - To test a send stuck on backpressure, close the remote peer
   connection. Closing the local channel lets the buffer drain while
   `closing`, so a missing close handler would not show.
+- To observe or perturb signaling in a test, wrap a pair with `tap()`
+  from `test/helpers.ts`: it records every written message, can
+  rewrite or drop writes, and can inject messages into the readable.
+  `connect()` runs the `hello` tie-break before it creates the peer
+  connection, so nothing but `hello` is written until roles settle.
+- A broken signaling protocol that ping-pongs through `pair()` runs on
+  microtasks only, so it starves the event loop and the Node watchdog
+  never fires. Run such experiments under `timeout`.

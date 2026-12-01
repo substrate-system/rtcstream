@@ -8,6 +8,7 @@ import {
 import { channelPair, signalingPair } from './helpers.js'
 import './chunk.js'
 import './flow.js'
+import './roles.js'
 
 test('a string round-trips as an identical string', async t => {
     const pair = channelPair()

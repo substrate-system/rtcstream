@@ -39,17 +39,17 @@ at the same moment still converge on one open channel.
 - [ ] An equal-nonce tie is re-rolled and the peers still connect (use
       a signaling wrapper in the test that rewrites the first `hello`
       from each side to the same nonce).
-- [ ] Glare: both peers start `connect()` in the same tick and both
+- [x] Glare: both peers start `connect()` in the same tick and both
       resolve, with `polite` omitted and with explicit opposite roles.
-- [ ] With an explicit `polite` on both sides, no `hello` message is
+- [x] With an explicit `polite` on both sides, no `hello` message is
       written to signaling (observed by wrapping the signaling
       writable in the test).
-- [ ] Late join: a signaling wrapper drops the first `hello` written
+- [x] Late join: a signaling wrapper drops the first `hello` written
       by one peer, and both `connect()` calls still resolve and
       round-trip data. Run it once dropping each peer's first `hello`.
-- [ ] Bounded exchange: with distinct nonces, each peer writes at most
+- [x] Bounded exchange: with distinct nonces, each peer writes at most
       two `hello` messages, in both the simultaneous and late-join
       cases (observed by wrapping each signaling writable).
-- [ ] A `hello` injected into a peer's signaling readable after the
+- [x] A `hello` injected into a peer's signaling readable after the
       connection is open gets no `hello` written in reply, and the
       connection stays open and keeps round-tripping data.

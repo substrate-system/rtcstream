@@ -326,9 +326,10 @@ export interface ConnectOptions
     signaling:Signaling;
     /**
      * This peer's role in perfect negotiation. One peer must be polite
-     * and the other impolite.
+     * and the other impolite. When omitted, the peers pick roles with
+     * a `hello` exchange over signaling.
      */
-    polite:boolean;
+    polite?:boolean;
     rtcConfig?:RTCConfiguration;
     channel?:ChannelOptions;
     /**
@@ -358,14 +359,28 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
     }
 
     const { label = 'rtcstream', id = 0, ...channelOpts } = opts.channel ?? {}
-    const polite = opts.polite
-    const pc = new PC(opts.rtcConfig)
     const reader = opts.signaling.readable.getReader()
     const writer = opts.signaling.writable.getWriter()
 
     const send = (msg:SignalMessage) => {
         writer.write(msg).catch(() => {})
     }
+
+    // Messages read during the role tie-break, handled once negotiation
+    // starts
+    const early:SignalMessage[] = []
+    let polite:boolean
+    try {
+        polite = opts.polite ?? await chooseRole(reader, send, early)
+    } catch (err) {
+        try { reader.releaseLock() } catch {}
+        try { writer.releaseLock() } catch {}
+        throw err
+    }
+
+    // The peer connection is made only once roles are settled, so no
+    // description or candidate is written before the tie-break ends.
+    const pc = new PC(opts.rtcConfig)
 
     let makingOffer = false
     let ignoreOffer = false
@@ -455,7 +470,9 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
 
     ;(async () => {
         while (true) {
-            const { done, value } = await reader.read()
+            const { done, value } = early.length ?
+                { done:false as const, value:early.shift()! } :
+                await reader.read()
             if (done) return
             try {
                 await onSignal(value)
@@ -507,6 +524,44 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
             dc.close()
         }
     }
+}
+
+/**
+ * Pick this peer's role with the acknowledged nonce tie-break
+ * (ADR-004). Resolves `true` if this peer is polite. Messages other
+ * than `hello` that arrive first are pushed to `early`.
+ */
+async function chooseRole (
+    reader:ReadableStreamDefaultReader<SignalMessage>,
+    send:(msg:SignalMessage) => void,
+    early:SignalMessage[]
+):Promise<boolean> {
+    let nonce = randomNonce()
+    send({ type:'hello', nonce })
+
+    while (true) {
+        const { done, value:msg } = await reader.read()
+        if (done) {
+            throw new Error('Signaling ended before roles were chosen')
+        }
+        if (msg.type !== 'hello') {
+            early.push(msg)
+            continue
+        }
+        if (msg.nonce === nonce) {
+            nonce = randomNonce()
+            send({ type:'hello', nonce })
+            continue
+        }
+        if (msg.ack !== nonce) {
+            send({ type:'hello', nonce, ack:msg.nonce })
+        }
+        return nonce < msg.nonce
+    }
+}
+
+function randomNonce ():number {
+    return globalThis.crypto.getRandomValues(new Uint32Array(1))[0]
 }
 
 /**
