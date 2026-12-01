@@ -1,6 +1,18 @@
 {
   "name": "@substrate-system/rtcstream",
   "description": "WebRTC data channels as web streams",
+  "keywords": [
+    "webrtc",
+    "rtcdatachannel",
+    "datachannel",
+    "streams",
+    "web-streams",
+    "peer-to-peer",
+    "p2p",
+    "signaling",
+    "perfect-negotiation",
+    "node-datachannel"
+  ],
   "type": "module",
   "version": "0.0.0",
   "main": "dist/index.js",
@@ -69,6 +81,14 @@
     "ws": "^8.23.1"
   },
   "author": "nichoth <nichoth@nichoth.com> (https://nichoth.com)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/substrate-system/rtcstream.git"
+  },
+  "homepage": "https://github.com/substrate-system/rtcstream#readme",
+  "bugs": {
+    "url": "https://github.com/substrate-system/rtcstream/issues"
+  },
   "license": "SEE LICENSE IN LICENSE",
   "imports": {
     "#rtc": {
