@@ -444,3 +444,106 @@ Effort: medium. Agent exit: 0. Subagents: 0. Cost: $2.08. Checked items: "Custom
   fromWebSocket is ticket 08 and should wrap fromCallbacks.
 
 ---
+<!-- redeye:entry ticket=rtcstream:9 attempt=1 outcome=done -->
+## 2026-11-30 23:02 -- rtcstream/09 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $1.26. Checked items: "Opening the demo in two tabs with the same hash connects them, with no `polite` configured.", "A chat message typed in one tab appears in the other.", "A file picked in one tab arrives in the other as a download link whose bytes match the original (verify with a multi-megabyte file).", "Tabs with different hashes do not connect to each other.", "`npm run build-example` produces a build whose asset URLs are rooted at the repo-name base path.".
+
+### Agent notes
+# Ticket 09 notes
+
+## Decision: no automated tests
+The spec's Testing Decisions name only the package surface as seams
+(connect, fromDataChannel, adapters, chunk). The demo is not part of
+that surface, so every item here is demo/config work. Skipped
+test-first; verified end to end instead with a throwaway Playwright
+script (two pages, one context, Vite dev server via createServer),
+not committed.
+
+## What was built
+- example/protocol.ts: JSON control messages (chat, file start,
+  file-end) and binary frames (4-byte BE file id + bytes).
+  CHUNK_SIZE = 16 KiB - 4, so each binary message is 16 KiB.
+- example/index.ts: room = URL hash (default `default`), channel name
+  `rtcstream:<room>`. connect() with polite omitted. Shared writer for
+  chat and files. Receive: S(readable).map(decode).filter(...)
+  .reduce(onFrame, Map) reassembles files into a Blob URL.
+  Each connect attempt gets a fresh BroadcastChannel; after the peer
+  leaves (closed settles) it loops and waits for the next tab.
+  pagehide closes the connection; hashchange reloads.
+- example/style.css, example/index.html title.
+- package.json: @preact/signals devDependency; build-example base
+  `/rtcstream/`.
+
+## Verification (Playwright, headless Chromium)
+- Two #r1 pages connect (status open). Chat both ways.
+- 5 MiB + 123 B random file: SHA-256 of the downloaded blob matches.
+  ~5.7 s.
+- #r2 and #r3 pages stay waiting after 8 s.
+- Closing one tab returns the other to waiting; a new #r1 tab
+  reconnects.
+- Gotcha: headless Chromium here could not connect over the host
+  candidate (10.5.0.2, likely a VPN interface). The rig adds a
+  127.0.0.1 copy of each candidate via an init script patching
+  BroadcastChannel.prototype.postMessage (same trick as
+  test/helpers.ts). Real browsers do not need this.
+- build-example: index.html asset URLs start with /rtcstream/assets/.
+
+---
+<!-- redeye:entry ticket=rtcstream:8 attempt=1 outcome=done -->
+## 2026-11-30 23:05 -- rtcstream/08 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $1.70. Checked items: "The relay process and the Node peer exit when the run ends; no process is left running.".
+
+### Agent notes
+# Ticket 08 notes
+
+## fromWebSocket + cross-runtime runner (items 1-3)
+- src/signaling.ts: `fromWebSocket(ws, opts)` wraps `fromCallbacks`.
+  `WebSocketLike` is the minimal surface (readyState, send,
+  add/removeEventListener). Defaults: encode JSON.stringify, decode
+  JSON.parse for strings (other data passes through); caller opts
+  override. `send` awaits `open` when CONNECTING, rejects if the
+  socket closes first or is not OPEN.
+- test/cross/run.mjs: ws relay on 127.0.0.1:0, each URL path is a
+  room. Node peer = test/cross/node-peer.ts bundled (platform node,
+  packages external) and run as a child `node --input-type=module`
+  (cwd = repo root so externals resolve). Browser = test/cross/browser.ts
+  bundled with `define: {RELAY_URL}` piped into `npx tapout`. After
+  tapout exits, waits up to 60 s for the Node peer and prints its
+  verdict as `# node peer: ...` or `not ok - ...`. finally: kills peer
+  and tapout if alive, terminates clients, closes relay, process.exit.
+- package.json: `ws` devDependency, `test:cross` script appended to
+  `npm test`. Optional argv[2] picks the tapout browser.
+- Red: missing export. Mutations checked: no wait for open -> run fails;
+  Node reading the wrong message -> browser assert and runner both fail.
+- FINDING (not fixed, out of scope, lifecycle area): closing a
+  connection between Chromium and node-datachannel errors the Chromium
+  side with RTCError "User-Initiated Abort" instead of a clean close,
+  whichever side calls close(). So `closed` rejects and the readable
+  errors in the browser. The cross test only waits for it to settle.
+
+## Item 4 (encode/decode/filter)
+- Browser test in test/cross/browser.ts over the real relay: a third
+  socket sends raw "chatter" first; custom codec prefixes "rtc:".
+  Asserts the decoded message is the first read and the raw socket saw
+  the custom encoding. Red by mutation: opts ignored (JSON.parse throws
+  on chatter), filter dropped (chatter read first).
+- One unexplained failed run (no TAP output, Node peer watchdog at 60 s)
+  happened while another session was running Chromium WebRTC tests on
+  this machine. Not reproduced in 28 later runs (direct and npm run).
+
+## Item 5 (no process left)
+- No new code: run.mjs `finally` kills the Node peer and tapout if
+  still alive, terminates relay clients, closes the server and calls
+  process.exit. The Node peer also has the 60 s watchdog from
+  test/rtc/node.ts. Checked by hand (pgrep) after a passing run and
+  after a forced browser failure: nothing left. No automated test
+  (a process-leak test would be brittle); recorded as verification.
+
+## Final
+- AGENTS.md: added "Cross-runtime test" section.
+- npm run lint clean; full npm test green (node 163, chromium 163,
+  cross 7 + node peer verdict).
+
+---
