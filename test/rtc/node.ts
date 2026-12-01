@@ -25,3 +25,9 @@ export function finish ():void {
     clearTimeout(watchdog)
     nodeDataChannel.cleanup()
 }
+
+/**
+ * `connect()` as Node code gets it: the `/node` entry, pre-wired with
+ * node-datachannel.
+ */
+export { connect } from '../../src/node.js'

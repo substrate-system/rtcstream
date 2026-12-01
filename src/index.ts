@@ -1,3 +1,5 @@
+import type { Signaling, SignalMessage } from './signaling.js'
+
 /**
  * A message read from a data channel. Strings pass through, and binary
  * messages arrive as `Uint8Array`.
@@ -137,4 +139,203 @@ async function toSendable (chunk:Outgoing):Promise<string|Uint8Array> {
 function send (dc:RTCDataChannel, data:string|Uint8Array):void {
     if (typeof data === 'string') dc.send(data)
     else dc.send(data as Uint8Array<ArrayBuffer>)
+}
+
+/**
+ * Data channel options. Both peers must pass compatible values.
+ */
+export interface ChannelOptions {
+    label?:string;
+    /** Default 0. */
+    id?:number;
+    ordered?:boolean;
+    maxRetransmits?:number;
+    maxPacketLifeTime?:number;
+    protocol?:string;
+}
+
+export interface ConnectOptions {
+    /**
+     * The signaling transport for one remote peer.
+     */
+    signaling:Signaling;
+    /**
+     * This peer's role in perfect negotiation. One peer must be polite
+     * and the other impolite.
+     */
+    polite:boolean;
+    rtcConfig?:RTCConfiguration;
+    channel?:ChannelOptions;
+    /**
+     * Default `globalThis.RTCPeerConnection`.
+     */
+    RTCPeerConnection?:typeof globalThis.RTCPeerConnection;
+}
+
+/**
+ * A connection made by `connect()`.
+ */
+export interface Connection extends DataChannelStream {
+    pc:RTCPeerConnection;
+}
+
+/**
+ * Create a peer connection, negotiate it over `signaling`, and resolve
+ * with the data channel as a stream pair once it is open.
+ */
+export async function connect (opts:ConnectOptions):Promise<Connection> {
+    const PC = opts.RTCPeerConnection ?? globalThis.RTCPeerConnection
+    if (!PC) {
+        throw new Error('No RTCPeerConnection is available. ' +
+            'In Node, import connect from ' +
+            '"@substrate-system/rtcstream/node", ' +
+            'or pass the RTCPeerConnection option.')
+    }
+
+    const { label = 'rtcstream', id = 0, ...channelOpts } = opts.channel ?? {}
+    const polite = opts.polite
+    const pc = new PC(opts.rtcConfig)
+    const reader = opts.signaling.readable.getReader()
+    const writer = opts.signaling.writable.getWriter()
+
+    const send = (msg:SignalMessage) => {
+        writer.write(msg).catch(() => {})
+    }
+
+    let makingOffer = false
+    let ignoreOffer = false
+    // Candidates that arrive before a remote description is set
+    let pending:RTCIceCandidateInit[]|null = []
+
+    /**
+     * Make and send an offer. The first negotiation is started here,
+     * because the node-datachannel polyfill never fires
+     * `negotiationneeded` and has already set a local offer by the time
+     * the channel exists. Later negotiations come from the event.
+     */
+    const negotiate = async (initial:boolean) => {
+        if (makingOffer) return
+        if (!initial && pc.signalingState !== 'stable') return
+        try {
+            makingOffer = true
+            const offer = await pc.createOffer()
+            // a remote offer was accepted while this one was made
+            if (pc.signalingState === 'have-remote-offer') return
+            await pc.setLocalDescription(offer)
+            send({ type:'description', description:plain(pc, offer) })
+        } catch {
+            // a later negotiation recovers
+        } finally {
+            makingOffer = false
+        }
+    }
+    pc.addEventListener('negotiationneeded', () => negotiate(false))
+
+    pc.addEventListener('icecandidate', ev => {
+        send({
+            type:'candidate',
+            candidate:ev.candidate ? ev.candidate.toJSON() : null
+        })
+    })
+
+    const dc = pc.createDataChannel(label, {
+        ...channelOpts,
+        negotiated:true,
+        id
+    })
+    const stream = fromDataChannel(dc)
+    negotiate(true)
+
+    const addCandidate = (init:RTCIceCandidateInit) => {
+        pc.addIceCandidate(init).catch(() => {
+            // candidates for an ignored or rolled back offer
+        })
+    }
+
+    const onSignal = async (msg:SignalMessage) => {
+        if (msg.type === 'candidate') {
+            if (!msg.candidate) return
+            if (pending) pending.push(msg.candidate)
+            else addCandidate(msg.candidate)
+            return
+        }
+        if (msg.type !== 'description') return
+
+        const description = msg.description
+        const collision = description.type === 'offer' &&
+            (makingOffer || pc.signalingState !== 'stable')
+        ignoreOffer = !polite && collision
+        if (ignoreOffer) return
+
+        await pc.setRemoteDescription(description)
+        if (pending) {
+            const queued = pending
+            pending = null
+            queued.forEach(addCandidate)
+        }
+        if (description.type === 'offer') {
+            const answer = await pc.createAnswer()
+            await pc.setLocalDescription(answer)
+            send({ type:'description', description:plain(pc, answer) })
+        }
+    }
+
+    ;(async () => {
+        while (true) {
+            const { done, value } = await reader.read()
+            if (done) return
+            try {
+                await onSignal(value)
+            } catch {
+                // a bad message does not end negotiation
+            }
+        }
+    })().catch(() => {
+        // the lock was released
+    })
+
+    const release = () => {
+        pc.close()
+        try { reader.releaseLock() } catch {}
+        try { writer.releaseLock() } catch {}
+    }
+    dc.addEventListener('close', release, { once:true })
+
+    await new Promise<void>((resolve, reject) => {
+        if (dc.readyState === 'open') return resolve()
+        dc.addEventListener('open', () => resolve(), { once:true })
+        dc.addEventListener('close', () => {
+            reject(new Error('The data channel closed before it opened'))
+        }, { once:true })
+        pc.addEventListener('connectionstatechange', () => {
+            if (pc.connectionState !== 'failed') return
+            reject(new Error('The peer connection failed'))
+            dc.close()
+            release()
+        })
+    })
+
+    return {
+        ...stream,
+        pc,
+        close () {
+            dc.close()
+            release()
+        }
+    }
+}
+
+/**
+ * The local description as a plain object. Falls back to `fallback`
+ * for implementations that do not expose it.
+ */
+function plain (
+    pc:RTCPeerConnection,
+    fallback:RTCSessionDescriptionInit
+):RTCSessionDescriptionInit {
+    const local = pc.localDescription
+    if (local?.sdp && local.type === fallback.type) {
+        return { type:local.type, sdp:local.sdp }
+    }
+    return { type:fallback.type, sdp:fallback.sdp }
 }

@@ -1,7 +1,7 @@
 import { test } from '@substrate-system/tapzero'
-import { finish } from '#rtc'
+import { finish, connect } from '#rtc'
 import { fromDataChannel, type Outgoing } from '../src/index.js'
-import { channelPair } from './helpers.js'
+import { channelPair, signalingPair } from './helpers.js'
 
 test('a string round-trips as an identical string', async t => {
     const pair = channelPair()
@@ -133,6 +133,45 @@ test('close() resolves closed and ends the remote readable', async t => {
     await b.closed
     t.ok(true, 'closed resolves on the remote end')
     pair.destroy()
+})
+
+test('connect() over pair() signaling with explicit polite', async t => {
+    const [sa, sb] = signalingPair()
+    const [a, b] = await Promise.all([
+        connect({ signaling:sa, polite:true }),
+        connect({ signaling:sb, polite:false })
+    ])
+
+    t.equal(a.channel.readyState, 'open', 'channel a is open')
+    t.equal(b.channel.readyState, 'open', 'channel b is open')
+    t.ok(a.pc && b.pc, 'exposes the peer connections')
+
+    const wa = a.writable.getWriter()
+    const wb = b.writable.getWriter()
+    const ra = a.readable.getReader()
+    const rb = b.readable.getReader()
+
+    await wa.write('from a')
+    t.equal((await rb.read()).value, 'from a', 'string a -> b')
+    await wb.write('from b')
+    t.equal((await ra.read()).value, 'from b', 'string b -> a')
+
+    await wa.write(new Uint8Array([1, 2, 3]))
+    t.deepEqual(
+        Array.from((await rb.read()).value as Uint8Array),
+        [1, 2, 3],
+        'binary a -> b'
+    )
+    await wb.write(new Uint8Array([4, 5]))
+    t.deepEqual(
+        Array.from((await ra.read()).value as Uint8Array),
+        [4, 5],
+        'binary b -> a'
+    )
+
+    a.close()
+    b.close()
+    await Promise.all([a.closed, b.closed])
 })
 
 test('all done', () => {
