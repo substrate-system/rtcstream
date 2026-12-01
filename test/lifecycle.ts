@@ -280,6 +280,25 @@ test('an already aborted signal rejects at once', async t => {
     t.equal(made.length, 0, 'no peer connection should be made')
 })
 
+test('aborting after open closes the connection', async t => {
+    const controller = new AbortController()
+    const [sa, sb] = signalingPair()
+    const [a, b] = await Promise.all([
+        connect({ signaling:sa, polite:true, signal:controller.signal }),
+        connect({ signaling:sb, polite:false })
+    ])
+    const reader = b.readable.getReader()
+
+    controller.abort(new Stop())
+    await a.closed
+    t.ok(true, 'closed should settle')
+    t.equal(a.pc.connectionState, 'closed',
+        'the peer connection should be closed')
+    t.equal((await reader.read()).done, true,
+        'the remote readable should end')
+    await b.closed
+})
+
 async function rejects (
     t:{ ok:(value:unknown, msg?:string) => void },
     promise:Promise<unknown>,
