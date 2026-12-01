@@ -28,21 +28,21 @@ types, `connect` pass-through of `highWaterMark`,
 `bufferedAmountLowThreshold`, `maxQueued`, `maxMessageSize`);
 `test/index.ts`.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] A burst of writes totalling several times `highWaterMark` (for
       example 8 MiB in 16 KiB messages) completes, and the receiver
       reads every byte in order (browser and Node suites).
-- [ ] While the burst is in flight, a pending `writer.write()` promise
+- [x] While the burst is in flight, a pending `writer.write()` promise
       does not resolve until buffered data has drained (observed via
       `writer.desiredSize` going non-positive and the write promise
       settling later; no fixed sleeps).
-- [ ] With `fromDataChannel(dc, {maxMessageSize})`, a write larger than
+- [x] With `fromDataChannel(dc, {maxMessageSize})`, a write larger than
       the limit rejects, and a subsequent small write on the same
       writable still arrives.
 - [x] Through `connect()`, a write larger than
       `pc.sctp.maxMessageSize` rejects and the channel stays open.
-- [ ] With `maxQueued: n`, sending more than `n` messages to a peer that
+- [x] With `maxQueued: n`, sending more than `n` messages to a peer that
       never reads errors that peer's readable and closes the channel.
-- [ ] A sink waiting on backpressure settles (rejects) instead of
+- [x] A sink waiting on backpressure settles (rejects) instead of
       hanging when the channel closes during the wait.

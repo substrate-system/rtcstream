@@ -29,14 +29,14 @@ at the same moment still converge on one open channel.
 `src/signaling.ts` (`hello` message type with optional `ack`);
 `test/index.ts`.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Two `connect()` calls joined by `pair()` with `polite` omitted on
+- [x] Two `connect()` calls joined by `pair()` with `polite` omitted on
       both sides resolve, and data round-trips both ways.
-- [ ] Exactly one of the two resolved peers ended up polite (observable
+- [x] Exactly one of the two resolved peers ended up polite (observable
       through a successful connection when both start simultaneously;
       do not assert on internal role state).
-- [ ] An equal-nonce tie is re-rolled and the peers still connect (use
+- [x] An equal-nonce tie is re-rolled and the peers still connect (use
       a signaling wrapper in the test that rewrites the first `hello`
       from each side to the same nonce).
 - [x] Glare: both peers start `connect()` in the same tick and both
