@@ -152,8 +152,8 @@ export function fromBroadcastChannel<T = unknown> (
  */
 function cloneCallbacks<T> (target:MessagePort|BroadcastChannel):Callbacks<T> {
     return {
-        send: data => target.postMessage(data),
-        onMessage: onData => {
+        send:data => target.postMessage(data),
+        onMessage:onData => {
             const listener = (ev:MessageEvent) => onData(ev.data)
             target.addEventListener('message', listener)
             return () => target.removeEventListener('message', listener)
