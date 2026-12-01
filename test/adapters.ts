@@ -148,3 +148,12 @@ test('custom encode and decode are applied', async t => {
     mc.port1.close()
     mc.port2.close()
 })
+
+test('cancelling a fromCallbacks readable unsubscribes', async t => {
+    const [ea] = emitterPair()
+    const s = fromCallbacks(ea)
+    t.equal(ea.unsubscribed, 0, 'still subscribed before cancel')
+    await s.readable.cancel()
+    t.equal(ea.unsubscribed, 1, 'unsubscribe is called once')
+    t.equal(ea.listeners.size, 0, 'no listener is left')
+})
