@@ -93,7 +93,7 @@ test('filter drops unrelated messages on a shared transport', async t => {
     }
     const read:unknown[] = []
     const watch = (s:Signaling):Signaling => ({
-        readable: s.readable.pipeThrough(
+        readable:s.readable.pipeThrough(
             new TransformStream<SignalMessage, SignalMessage>({
                 transform (msg, controller) {
                     read.push(msg)
@@ -102,7 +102,7 @@ test('filter drops unrelated messages on a shared transport', async t => {
                 }
             })
         ),
-        writable: s.writable
+        writable:s.writable
     })
 
     const sa = watch(fromCallbacks(ea, { filter }))
