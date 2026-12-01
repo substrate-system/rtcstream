@@ -2,7 +2,10 @@
 
 Started: 2026-12-01T05:30:16.489Z
 
-- [ ] 01-fromdatachannel-tracer-bullet.md
+- [x] 01-fromdatachannel-tracer-bullet.md
+  branch: rtcstream--rtcstream-01-fromdatachannel-tracer-bullet
+  exit: 0
+  completed: 2026-12-01T05:54:16.537Z
 - [ ] 02-connect-over-pair-explicit-polite.md
 - [ ] 03-automatic-role-selection-and-glare.md
 - [ ] 04-flow-control.md
