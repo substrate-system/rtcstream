@@ -74,3 +74,27 @@ test('readable.cancel() closes the channel', async t => {
     t.equal(pair.a.readyState, 'closed', 'the local channel should close')
     pair.destroy()
 })
+
+test('after a remote close the readable ends and writes reject',
+    async t => {
+        const pair = channelPair()
+        await pair.open
+        const a = fromDataChannel(pair.a)
+        const b = fromDataChannel(pair.b)
+        const reader = a.readable.getReader()
+        const writer = a.writable.getWriter()
+
+        b.close()
+        const end = await reader.read()
+        t.equal(end.done, true, 'the local readable should end normally')
+        await a.closed
+        t.ok(true, 'local closed should resolve')
+
+        try {
+            await writer.write('too late')
+            t.fail('the write should reject')
+        } catch (err) {
+            t.ok(err instanceof Error, 'the write should reject')
+        }
+        pair.destroy()
+    })
