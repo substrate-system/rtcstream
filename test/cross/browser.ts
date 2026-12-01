@@ -42,6 +42,43 @@ test('a write before the socket opens is sent once it opens', async t => {
     receiver.close()
 })
 
+test('custom encode, decode and filter are honored', async t => {
+    const name = room('codec')
+    const receiver = new WebSocket(name)
+    const sender = new WebSocket(name)
+    const other = new WebSocket(name)
+    await Promise.all([opened(receiver), opened(sender), opened(other)])
+
+    // what reaches the receiving socket, before decode
+    const raw:unknown[] = []
+    receiver.addEventListener('message', ev => raw.push(ev.data))
+    const opts = {
+        encode:(msg:SignalMessage) => 'rtc:' + JSON.stringify(msg),
+        decode:(data:string) => data.startsWith('rtc:') ?
+            JSON.parse(data.slice(4)) :
+            { unrelated:data },
+        filter:(msg:unknown) => !(msg as { unrelated?:string }).unrelated
+    }
+    const incoming = fromWebSocket(receiver, opts).readable.getReader()
+    const writer = fromWebSocket(sender, opts).writable.getWriter()
+
+    // unrelated traffic on the shared socket arrives first
+    other.send('chatter')
+    await new Promise<void>(resolve => {
+        receiver.addEventListener('message', () => resolve(), { once:true })
+    })
+    const msg:SignalMessage = { type:'hello', nonce:9 }
+    await writer.write(msg)
+
+    t.deepEqual((await incoming.read()).value, msg, 'decoded message')
+    t.deepEqual(
+        raw,
+        ['chatter', 'rtc:' + JSON.stringify(msg)],
+        'the transport carried the custom encoding'
+    )
+    for (const ws of [receiver, sender, other]) ws.close()
+})
+
 test('the Node peer and this browser exchange messages', async t => {
     const ws = new WebSocket(RELAY_URL + '/peer')
     const conn = await connect({ signaling:loopback(fromWebSocket(ws)) })
