@@ -46,7 +46,7 @@ package subpath, so internal modules must also live at the top level of
 
 **Status:** ready-for-agent
 
-- [ ] A string written on one end is read as an identical `string` on
+- [x] A string written on one end is read as an identical `string` on
       the other end, in both browser and Node suites.
 - [ ] Binary written as `ArrayBuffer`, `Uint8Array` (or another
       `ArrayBufferView`) and `Blob` is read as a `Uint8Array` with the
@@ -59,5 +59,5 @@ package subpath, so internal modules must also live at the top level of
 - [ ] The result's `channel` is the `RTCDataChannel` that was passed in.
 - [ ] Calling `close()` on one end resolves `closed` on that end and
       ends the remote readable normally.
-- [ ] `npm test` runs the suite in a browser through tapout and in Node,
+- [x] `npm test` runs the suite in a browser through tapout and in Node,
       and fails if either fails.
