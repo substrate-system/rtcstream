@@ -44,3 +44,18 @@ test('writable.close() delivers a final burst before the remote ends',
         t.equal(pair.a.readyState, 'closed', 'the channel should be closed')
         pair.destroy()
     })
+
+test('writable.abort() closes the channel on both ends', async t => {
+    const pair = channelPair()
+    await pair.open
+    const a = fromDataChannel(pair.a)
+    const b = fromDataChannel(pair.b)
+    const reader = b.readable.getReader()
+
+    await a.writable.abort(new Error('stop'))
+    const end = await reader.read()
+    t.equal(end.done, true, 'the remote readable should end')
+    await a.closed
+    t.ok(true, 'local closed should settle')
+    pair.destroy()
+})
