@@ -1,0 +1,375 @@
+npm notice run @substrate-system/rtcstream@0.0.0 test
+npm notice run npm run build && npm run test:bundle && npm run test:node && npm run test:browser
+npm notice run @substrate-system/rtcstream@0.0.0 build
+npm notice run mkdir -p ./dist && rm -rf ./dist/* && npm run build-cjs && npm run build-esm && npm run build-esm:min && npm run build-cjs:min
+npm notice run @substrate-system/rtcstream@0.0.0 build-cjs
+npm notice run esbuild src/*.ts --format=cjs --keep-names --tsconfig=tsconfig.build.json --outdir=./dist --out-extension:.js=.cjs --sourcemap
+
+  dist/index.cjs           8.5kb
+  dist/util.cjs            2.0kb
+  dist/node.cjs            1.5kb
+  dist/signaling.cjs       1.3kb
+  dist/index.cjs.map      18.2kb
+  dist/util.cjs.map        2.5kb
+  dist/signaling.cjs.map   1.5kb
+  dist/node.cjs.map        1.1kb
+
+⚡ Done in 306ms
+npm notice run @substrate-system/rtcstream@0.0.0 build-esm
+npm notice run esbuild src/*.ts --format=esm --metafile=dist/meta.json --keep-names --tsconfig=tsconfig.build.json --outdir=./dist --sourcemap && tsc --emitDeclarationOnly --project tsconfig.build.json --outDir dist
+
+  dist/index.js           7.7kb
+  dist/util.js            1.1kb
+  dist/node.js            524b 
+  dist/signaling.js       423b 
+  dist/index.js.map      18.1kb
+  dist/util.js.map        2.5kb
+  dist/signaling.js.map   1.4kb
+  dist/node.js.map        1.0kb
+
+⚡ Done in 9ms
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es5.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2015.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2016.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2017.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2018.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2019.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2020.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2021.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2022.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.dom.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.webworker.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2015.core.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2015.collection.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2015.generator.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2015.iterable.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2015.promise.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2015.proxy.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2015.reflect.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2015.symbol.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2015.symbol.wellknown.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2016.array.include.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2016.intl.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2017.arraybuffer.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2017.date.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2017.object.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2017.sharedmemory.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2017.string.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2017.intl.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2017.typedarrays.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2018.asyncgenerator.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2018.asynciterable.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2018.intl.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2018.promise.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2018.regexp.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2019.array.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2019.object.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2019.string.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2019.symbol.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2019.intl.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2020.bigint.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2020.date.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2020.promise.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2020.sharedmemory.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2020.string.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2020.symbol.wellknown.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2020.intl.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2020.number.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2021.promise.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2021.string.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2021.weakref.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2021.intl.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2022.array.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2022.error.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2022.intl.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2022.object.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2022.string.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.es2022.regexp.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.decorators.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/typescript/lib/lib.decorators.legacy.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/src/signaling.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/src/index.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/node-datachannel/dist/types/polyfill/RTCCertificate.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/node-datachannel/dist/types/lib/types.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/node-datachannel/dist/types/lib/datachannel-stream.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/node-datachannel/dist/types/lib/websocket.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/node-datachannel/dist/types/lib/websocket-server.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/node-datachannel/dist/types/lib/index.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/node-datachannel/dist/types/polyfill/RTCDataChannel.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/node-datachannel/dist/types/polyfill/Events.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/node-datachannel/dist/types/polyfill/RTCPeerConnection.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/node-datachannel/dist/types/polyfill/RTCDtlsTransport.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/node-datachannel/dist/types/polyfill/RTCIceCandidate.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/node-datachannel/dist/types/polyfill/RTCIceTransport.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/node-datachannel/dist/types/polyfill/RTCSctpTransport.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/node-datachannel/dist/types/polyfill/RTCSessionDescription.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/node-datachannel/dist/types/polyfill/RTCError.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/node-datachannel/dist/types/polyfill/index.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/src/node.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/src/util.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/lib.es5.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/vite/types/hmrPayload.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/vite/types/customEvent.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/vite/types/hot.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/vite/types/importGlob.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/vite/types/importMeta.d.ts
+/Users/nick/code/rtcstream.rtcstream-03-automatic-role-selection-and-glare/node_modules/vite/client.d.ts
+npm notice run @substrate-system/rtcstream@0.0.0 build-esm:min
+npm notice run esbuild ./src/*.ts --format=esm --keep-names --bundle --external:node-datachannel --tsconfig=tsconfig.build.json --minify --out-extension:.js=.min.js --outdir=./dist --sourcemap
+
+  dist/node.min.js            4.3kb
+  dist/index.min.js           4.2kb
+  dist/util.min.js            659b 
+  dist/signaling.min.js       305b 
+  dist/node.min.js.map       19.3kb
+  dist/index.min.js.map      18.4kb
+  dist/util.min.js.map        2.5kb
+  dist/signaling.min.js.map   1.4kb
+
+⚡ Done in 10ms
+npm notice run @substrate-system/rtcstream@0.0.0 build-cjs:min
+npm notice run esbuild src/*.ts --format=cjs --minify --keep-names --tsconfig=tsconfig.build.json --outdir=./dist --out-extension:.js=.min.cjs --sourcemap
+
+  dist/index.min.cjs           4.7kb
+  dist/util.min.cjs            1.1kb
+  dist/node.min.cjs            829b 
+  dist/signaling.min.cjs       734b 
+  dist/index.min.cjs.map      18.5kb
+  dist/util.min.cjs.map        2.6kb
+  dist/signaling.min.cjs.map   1.5kb
+  dist/node.min.cjs.map        1.3kb
+
+⚡ Done in 6ms
+npm notice run @substrate-system/rtcstream@0.0.0 test:bundle
+npm notice run node ./test/bundle.mjs | node ./test/tap-strict.mjs
+TAP version 13
+ok 1 main entry bundle does not pull in node-datachannel
+
+1..1
+
+# ok
+npm notice run @substrate-system/rtcstream@0.0.0 test:node
+npm notice run esbuild ./test/index.ts --bundle --platform=node --format=esm --packages=external | node --input-type=module | node ./test/tap-strict.mjs
+TAP version 13
+# chunk: output bytes concatenate to the input bytes
+ok 1 200 random runs should keep every byte in order
+# chunk: no output piece is larger than size
+ok 2 200 random runs should emit no piece larger than size
+# chunk: a string passes through as the same string
+ok 3 should emit the one string unchanged
+# chunk: a small binary chunk passes through as one piece
+ok 4 Uint8Array, size 4: one piece
+ok 5 Uint8Array, size 4: same bytes
+ok 6 Uint8Array, size 5: one piece
+ok 7 Uint8Array, size 5: same bytes
+ok 8 ArrayBuffer, size 4: one piece
+ok 9 ArrayBuffer, size 4: same bytes
+ok 10 ArrayBuffer, size 5: one piece
+ok 11 ArrayBuffer, size 5: same bytes
+ok 12 Blob, size 4: one piece
+ok 13 Blob, size 4: same bytes
+ok 14 Blob, size 5: one piece
+ok 15 Blob, size 5: same bytes
+# connect() with polite omitted on both sides
+ok 16 channel a is open
+ok 17 channel b is open
+ok 18 data round-trips both ways
+# an equal-nonce tie is re-rolled and the peers connect
+ok 19 data round-trips both ways
+ok 20 a sends a fresh plain hello
+ok 21 b sends a fresh plain hello
+# glare: both peers start connect() in the same tick
+ok 22 polite omitted: both resolve and carry data
+ok 23 explicit opposite roles: both resolve and carry data
+# explicit polite on both sides writes no hello
+ok 24 a writes no hello
+ok 25 b writes no hello
+# simultaneous start: each peer writes at most two hellos
+ok 26 a writes at most two hellos
+ok 27 b writes at most two hellos
+# late join: the first hello from a is lost
+ok 28 a hello was dropped
+ok 29 data round-trips both ways
+ok 30 a writes at most two hellos
+ok 31 b writes at most two hellos
+# late join: the first hello from b is lost
+ok 32 a hello was dropped
+ok 33 data round-trips both ways
+ok 34 a writes at most two hellos
+ok 35 b writes at most two hellos
+# a hello after open gets no reply
+ok 36 data round-trips after the hello
+ok 37 and again
+ok 38 no hello written in reply
+ok 39 channel a stays open
+ok 40 channel b stays open
+# a string round-trips as an identical string
+ok 41 should read a string
+ok 42 should be the same string
+# binary arrives as a Uint8Array with the same bytes
+ok 43 ArrayBuffer should be a Uint8Array
+ok 44 ArrayBuffer should have the same bytes
+ok 45 Uint8Array should be a Uint8Array
+ok 46 Uint8Array should have the same bytes
+ok 47 Uint8Array slice view should be a Uint8Array
+ok 48 Uint8Array slice view should have the same bytes
+ok 49 Uint16Array should be a Uint8Array
+ok 50 Uint16Array should have the same bytes
+ok 51 DataView should be a Uint8Array
+ok 52 DataView should have the same bytes
+ok 53 Blob should be a Uint8Array
+ok 54 Blob should have the same bytes
+# N writes arrive as N reads, in order
+ok 55 should get the same messages in order
+# wrapping a connecting channel
+ok 56 channel starts connecting
+ok 57 returns a readable now
+ok 58 returns a writable now
+ok 59 channel is the one passed in
+ok 60 first early write arrives
+ok 61 second early write arrives
+# close() resolves closed and ends the remote readable
+ok 62 message before close
+ok 63 closed resolves on the closing end
+ok 64 remote readable ends normally
+ok 65 closed resolves on the remote end
+# connect() over pair() signaling with explicit polite
+ok 66 channel a is open
+ok 67 channel b is open
+ok 68 exposes the peer connections
+ok 69 string a -> b
+ok 70 string b -> a
+ok 71 binary a -> b
+ok 72 binary b -> a
+# connect() uses an injected RTCPeerConnection
+ok 73 should construct both peers with the injected class
+ok 74 pc a is from the injected class
+ok 75 pc b is from the injected class
+ok 76 should carry data
+# connect() without any RTCPeerConnection throws an Error
+ok 77 should reject with an Error
+# custom channel label and id are used on both peers
+ok 78 label on a
+ok 79 label on b
+ok 80 id on a
+ok 81 id on b
+# all done
+
+1..81
+# tests 81
+# pass  81
+
+# ok
+npm notice run @substrate-system/rtcstream@0.0.0 test:browser
+npm notice run esbuild ./test/index.ts --bundle | tapout -b chromium -t 60000 | node ./test/tap-strict.mjs
+# Running tests in chromium
+TAP version 13
+# chunk: output bytes concatenate to the input bytes
+ok 1 200 random runs should keep every byte in order
+# chunk: no output piece is larger than size
+ok 2 200 random runs should emit no piece larger than size
+# chunk: a string passes through as the same string
+ok 3 should emit the one string unchanged
+# chunk: a small binary chunk passes through as one piece
+ok 4 Uint8Array, size 4: one piece
+ok 5 Uint8Array, size 4: same bytes
+ok 6 Uint8Array, size 5: one piece
+ok 7 Uint8Array, size 5: same bytes
+ok 8 ArrayBuffer, size 4: one piece
+ok 9 ArrayBuffer, size 4: same bytes
+ok 10 ArrayBuffer, size 5: one piece
+ok 11 ArrayBuffer, size 5: same bytes
+ok 12 Blob, size 4: one piece
+ok 13 Blob, size 4: same bytes
+ok 14 Blob, size 5: one piece
+ok 15 Blob, size 5: same bytes
+# connect() with polite omitted on both sides
+ok 16 channel a is open
+ok 17 channel b is open
+ok 18 data round-trips both ways
+# an equal-nonce tie is re-rolled and the peers connect
+ok 19 data round-trips both ways
+ok 20 a sends a fresh plain hello
+ok 21 b sends a fresh plain hello
+# glare: both peers start connect() in the same tick
+ok 22 polite omitted: both resolve and carry data
+ok 23 explicit opposite roles: both resolve and carry data
+# explicit polite on both sides writes no hello
+ok 24 a writes no hello
+ok 25 b writes no hello
+# simultaneous start: each peer writes at most two hellos
+ok 26 a writes at most two hellos
+ok 27 b writes at most two hellos
+# late join: the first hello from a is lost
+ok 28 a hello was dropped
+ok 29 data round-trips both ways
+ok 30 a writes at most two hellos
+ok 31 b writes at most two hellos
+# late join: the first hello from b is lost
+ok 32 a hello was dropped
+ok 33 data round-trips both ways
+ok 34 a writes at most two hellos
+ok 35 b writes at most two hellos
+# a hello after open gets no reply
+ok 36 data round-trips after the hello
+ok 37 and again
+ok 38 no hello written in reply
+ok 39 channel a stays open
+ok 40 channel b stays open
+# a string round-trips as an identical string
+ok 41 should read a string
+ok 42 should be the same string
+# binary arrives as a Uint8Array with the same bytes
+ok 43 ArrayBuffer should be a Uint8Array
+ok 44 ArrayBuffer should have the same bytes
+ok 45 Uint8Array should be a Uint8Array
+ok 46 Uint8Array should have the same bytes
+ok 47 Uint8Array slice view should be a Uint8Array
+ok 48 Uint8Array slice view should have the same bytes
+ok 49 Uint16Array should be a Uint8Array
+ok 50 Uint16Array should have the same bytes
+ok 51 DataView should be a Uint8Array
+ok 52 DataView should have the same bytes
+ok 53 Blob should be a Uint8Array
+ok 54 Blob should have the same bytes
+# N writes arrive as N reads, in order
+ok 55 should get the same messages in order
+# wrapping a connecting channel
+ok 56 channel starts connecting
+ok 57 returns a readable now
+ok 58 returns a writable now
+ok 59 channel is the one passed in
+ok 60 first early write arrives
+ok 61 second early write arrives
+# close() resolves closed and ends the remote readable
+ok 62 message before close
+ok 63 closed resolves on the closing end
+ok 64 remote readable ends normally
+ok 65 closed resolves on the remote end
+# connect() over pair() signaling with explicit polite
+ok 66 channel a is open
+ok 67 channel b is open
+ok 68 exposes the peer connections
+ok 69 string a -> b
+ok 70 string b -> a
+ok 71 binary a -> b
+ok 72 binary b -> a
+# connect() uses an injected RTCPeerConnection
+ok 73 should construct both peers with the injected class
+ok 74 pc a is from the injected class
+ok 75 pc b is from the injected class
+ok 76 should carry data
+# connect() without any RTCPeerConnection throws an Error
+ok 77 should reject with an Error
+# custom channel label and id are used on both peers
+ok 78 label on a
+ok 79 label on b
+ok 80 id on a
+ok 81 id on b
+# all done
+
+1..81
+# tests 81
+# pass  81
+
+# ok
