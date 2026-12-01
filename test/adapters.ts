@@ -5,6 +5,7 @@ import {
     fromCallbacks,
     fromBroadcastChannel
 } from '../src/signaling.js'
+import type { Signaling, SignalMessage } from '../src/signaling.js'
 import { loopback } from './helpers.js'
 import { roundTrip, closeBoth } from './roles.js'
 
@@ -38,9 +39,13 @@ export class Emitter {
     unsubscribed = 0
 
     send = (data:unknown):void => {
-        const to = this.remote!
+        this.remote!.deliver(data)
+    }
+
+    /** Deliver to this side's listeners, as if the remote sent it. */
+    deliver (data:unknown):void {
         queueMicrotask(() => {
-            for (const fn of to.listeners) fn(data)
+            for (const fn of this.listeners) fn(data)
         })
     }
 
@@ -75,4 +80,40 @@ test('connect() over two BroadcastChannels with one name', async t => {
     await closeBoth(a, b)
     bcA.close()
     bcB.close()
+})
+
+test('filter drops unrelated messages on a shared transport', async t => {
+    // Another app shares the transport. Its hellos would otherwise
+    // settle roles against a peer that does not exist.
+    const [ea, eb] = emitterPair()
+    const filter = (msg:unknown) => !(msg as { app?:string }).app
+    const junk = () => {
+        ea.deliver({ type:'hello', nonce:1, app:'other' })
+        eb.deliver({ type:'hello', nonce:2 ** 32, app:'other' })
+    }
+    const read:unknown[] = []
+    const watch = (s:Signaling):Signaling => ({
+        readable: s.readable.pipeThrough(
+            new TransformStream<SignalMessage, SignalMessage>({
+                transform (msg, controller) {
+                    read.push(msg)
+                    junk()
+                    controller.enqueue(msg)
+                }
+            })
+        ),
+        writable: s.writable
+    })
+
+    const sa = watch(fromCallbacks(ea, { filter }))
+    const sb = watch(fromCallbacks(eb, { filter }))
+    junk()
+    const [a, b] = await Promise.all([
+        connect({ signaling:loopback(sa) }),
+        connect({ signaling:loopback(sb) })
+    ])
+    t.ok(await roundTrip(a, b), 'data round-trips both ways')
+    t.ok(read.length > 0, 'connect() read signal messages')
+    t.ok(read.every(filter), 'no unrelated message reached connect()')
+    await closeBoth(a, b)
 })
