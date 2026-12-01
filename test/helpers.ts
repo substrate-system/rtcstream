@@ -119,3 +119,62 @@ function withLoopback (s:Signaling):Signaling {
     )
     return { readable, writable:s.writable }
 }
+
+/**
+ * Decide what happens to a message written to signaling: return it
+ * (possibly changed) to forward it, or `null` to drop it.
+ */
+export type Rewrite = (msg:SignalMessage) =>
+    SignalMessage|null|Promise<SignalMessage|null>
+
+export interface Tapped extends Signaling {
+    /** Every message written, before any rewrite. */
+    written:SignalMessage[];
+    /** Put a message into the readable, as if the remote sent it. */
+    inject(msg:SignalMessage):void;
+}
+
+/**
+ * Wrap a signaling pair so a test can watch, rewrite or drop what is
+ * written, and inject messages into what is read.
+ */
+export function tap (s:Signaling, rewrite?:Rewrite):Tapped {
+    const written:SignalMessage[] = []
+    const inner = s.writable.getWriter()
+    const writable = new WritableStream<SignalMessage>({
+        async write (msg) {
+            written.push(msg)
+            const out = rewrite ? await rewrite(msg) : msg
+            if (out) await inner.write(out)
+        }
+    })
+
+    let ctrl:ReadableStreamDefaultController<SignalMessage>
+    const source = s.readable.getReader()
+    const readable = new ReadableStream<SignalMessage>({
+        start (controller) {
+            ctrl = controller
+        },
+        async pull (controller) {
+            const { done, value } = await source.read()
+            if (done) controller.close()
+            else controller.enqueue(value)
+        }
+    }, { highWaterMark:0 })
+
+    return {
+        readable,
+        writable,
+        written,
+        inject (msg) {
+            ctrl.enqueue(msg)
+        }
+    }
+}
+
+/**
+ * The `hello` messages in a list of signal messages.
+ */
+export function hellos (msgs:SignalMessage[]):SignalMessage[] {
+    return msgs.filter(m => m.type === 'hello')
+}
