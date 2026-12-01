@@ -67,6 +67,18 @@ export function fromDataChannel (
     dc:RTCDataChannel,
     opts:StreamOptions = {}
 ):DataChannelStream {
+    return wrap(dc, opts).stream
+}
+
+/**
+ * `fromDataChannel`, plus `fail(err)`, which errors both streams and
+ * rejects `closed`. `connect()` calls it when the peer connection
+ * fails.
+ */
+function wrap (
+    dc:RTCDataChannel,
+    opts:StreamOptions
+):{ stream:DataChannelStream, fail:(err:Error) => void } {
     const {
         highWaterMark = DEFAULT_HIGH_WATER_MARK,
         bufferedAmountLowThreshold = DEFAULT_LOW_THRESHOLD,
@@ -76,15 +88,26 @@ export function fromDataChannel (
     dc.binaryType = 'arraybuffer'
     dc.bufferedAmountLowThreshold = bufferedAmountLowThreshold
 
+    let settle!:(err?:Error) => void
     const closed = new Promise<void>((resolve, reject) => {
-        dc.addEventListener('close', () => resolve(), { once:true })
-        dc.addEventListener('error', ev => {
-            reject((ev as RTCErrorEvent).error ?? ev)
-        }, { once:true })
+        settle = err => err ? reject(err) : resolve()
     })
     // callers that never look at `closed` should not see an unhandled
     // rejection
     closed.catch(() => {})
+
+    let writeController:WritableStreamDefaultController|null = null
+    // The readable errors through the rejection of `closed`. A promise
+    // settles once, so a failure after a clean close changes nothing.
+    const fail = (err:Error) => {
+        settle(err)
+        writeController?.error(err)
+    }
+    dc.addEventListener('close', () => settle(), { once:true })
+    dc.addEventListener('error', ev => {
+        fail((ev as RTCErrorEvent).error ??
+            new Error('The data channel errored'))
+    }, { once:true })
 
     // true once the readable has ended, errored or been cancelled
     let done = false
@@ -124,6 +147,10 @@ export function fromDataChannel (
         new CountQueuingStrategy({ highWaterMark:maxQueued }))
 
     const writable = new WritableStream<Outgoing>({
+        start (controller) {
+            writeController = controller
+        },
+
         async write (chunk) {
             await opened(dc)
             // pipeTo() skips the writer check below, so check here too
@@ -150,13 +177,16 @@ export function fromDataChannel (
     }
 
     return {
-        readable,
-        writable,
-        closed,
-        channel:dc,
-        close () {
-            dc.close()
-        }
+        stream:{
+            readable,
+            writable,
+            closed,
+            channel:dc,
+            close () {
+                dc.close()
+            }
+        },
+        fail
     }
 }
 
@@ -550,11 +580,18 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
 
     // Made after open, because `pc.sctp` is null until the transport is
     // up. Messages arrive in later tasks, so none are missed.
-    const stream = fromDataChannel(dc, {
+    const { stream, fail } = wrap(dc, {
         highWaterMark:opts.highWaterMark,
         bufferedAmountLowThreshold:opts.bufferedAmountLowThreshold,
         maxQueued:opts.maxQueued,
         maxMessageSize:pc.sctp?.maxMessageSize
+    })
+    pc.addEventListener('connectionstatechange', () => {
+        if (pc.connectionState !== 'failed') return
+        // fail first, so `closed` rejects before the close event
+        fail(new Error('The peer connection failed'))
+        dc.close()
+        release()
     })
 
     return {

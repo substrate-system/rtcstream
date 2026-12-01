@@ -129,3 +129,64 @@ test('fromDataChannel leaves its peer connection open', async t => {
         'the remote peer connection should not be closed')
     pair.destroy()
 })
+
+test('an error on the channel errors both streams and rejects closed',
+    async t => {
+        const pair = channelPair()
+        await pair.open
+        const a = fromDataChannel(pair.a)
+        const reader = a.readable.getReader()
+        const writer = a.writable.getWriter()
+
+        pair.a.dispatchEvent(new Event('error'))
+
+        await rejects(t, a.closed, 'closed should reject with an Error')
+        await rejects(t, reader.read(),
+            'the readable should be errored')
+        await rejects(t, writer.write('after the error'),
+            'the writable should be errored')
+        pair.destroy()
+    })
+
+test('a failed connect() peer connection errors both streams',
+    async t => {
+        const [sa, sb] = signalingPair()
+        const [a, b] = await Promise.all([
+            connect({ signaling:sa, polite:true }),
+            connect({ signaling:sb, polite:false })
+        ])
+        const reader = a.readable.getReader()
+        const writer = a.writable.getWriter()
+
+        // Make the peer connection report a failure, as it would after
+        // ICE gives up.
+        Object.defineProperty(a.pc, 'connectionState', {
+            configurable:true,
+            get: () => 'failed'
+        })
+        a.pc.dispatchEvent(new Event('connectionstatechange'))
+
+        await rejects(t, a.closed, 'closed should reject with an Error')
+        await rejects(t, reader.read(), 'the readable should be errored')
+        await rejects(t, writer.write('after the failure'),
+            'the writable should be errored')
+
+        delete (a.pc as { connectionState?:unknown }).connectionState
+        t.equal(a.pc.connectionState, 'closed',
+            'the peer connection should be closed')
+        b.close()
+        await b.closed.catch(() => {})
+    })
+
+async function rejects (
+    t:{ ok:(value:unknown, msg?:string) => void },
+    promise:Promise<unknown>,
+    msg:string
+):Promise<void> {
+    try {
+        await promise
+        t.ok(false, msg)
+    } catch (err) {
+        t.ok(err instanceof Error, msg)
+    }
+}
