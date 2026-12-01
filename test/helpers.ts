@@ -4,6 +4,7 @@ import {
     type Signaling,
     type SignalMessage
 } from '../src/signaling.js'
+import type { Connection } from '../src/index.js'
 
 export interface ChannelPair {
     a:RTCDataChannel;
@@ -181,4 +182,40 @@ export function tap (s:Signaling, rewrite?:Rewrite):Tapped {
  */
 export function hellos (msgs:SignalMessage[]):SignalMessage[] {
     return msgs.filter(m => m.type === 'hello')
+}
+
+/**
+ * Send one message each way. Resolves true when both arrive intact.
+ */
+export async function roundTrip (
+    a:Connection,
+    b:Connection
+):Promise<boolean> {
+    const wa = a.writable.getWriter()
+    const wb = b.writable.getWriter()
+    const ra = a.readable.getReader()
+    const rb = b.readable.getReader()
+    try {
+        await wa.write('ping')
+        const got = (await rb.read()).value
+        await wb.write(new Uint8Array([7, 8]))
+        const back = (await ra.read()).value as Uint8Array
+        return got === 'ping' &&
+            back instanceof Uint8Array &&
+            back.length === 2 && back[0] === 7 && back[1] === 8
+    } finally {
+        wa.releaseLock()
+        wb.releaseLock()
+        ra.releaseLock()
+        rb.releaseLock()
+    }
+}
+
+/**
+ * Close both connections and wait until both are closed.
+ */
+export async function closeBoth (a:Connection, b:Connection):Promise<void> {
+    a.close()
+    b.close()
+    await Promise.all([a.closed, b.closed])
 }

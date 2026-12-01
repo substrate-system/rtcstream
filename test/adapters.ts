@@ -6,8 +6,7 @@ import {
     fromBroadcastChannel
 } from '../src/signaling.js'
 import type { Signaling, SignalMessage } from '../src/signaling.js'
-import { loopback } from './helpers.js'
-import { roundTrip, closeBoth } from './roles.js'
+import { loopback, roundTrip, closeBoth } from './helpers.js'
 
 test('connect() over the two ports of a MessageChannel', async t => {
     const mc = new MessageChannel()
@@ -156,4 +155,28 @@ test('cancelling a fromCallbacks readable unsubscribes', async t => {
     await s.readable.cancel()
     t.equal(ea.unsubscribed, 1, 'unsubscribe is called once')
     t.equal(ea.listeners.size, 0, 'no listener is left')
+})
+
+test('late join over BroadcastChannel', async t => {
+    const name = 'rtcstream-late-' + Math.random()
+    // A spy on the channel sees A's hello only after it was posted
+    const spy = new BroadcastChannel(name)
+    const helloPosted = new Promise<void>(resolve => {
+        spy.addEventListener('message', ev => {
+            if (ev.data?.type === 'hello') resolve()
+        })
+    })
+    const bcA = new BroadcastChannel(name)
+    const pa = connect({ signaling:loopback(fromBroadcastChannel(bcA)) })
+    await helloPosted
+    spy.close()
+
+    // B joins only after A has posted its hello, which B never sees
+    const bcB = new BroadcastChannel(name)
+    const pb = connect({ signaling:loopback(fromBroadcastChannel(bcB)) })
+    const [a, b] = await Promise.all([pa, pb])
+    t.ok(await roundTrip(a, b), 'data round-trips both ways')
+    await closeBoth(a, b)
+    bcA.close()
+    bcB.close()
 })
