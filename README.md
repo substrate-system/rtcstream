@@ -10,7 +10,9 @@
 [![license](https://img.shields.io/badge/license-Big_Time-blue?style=flat-square)](LICENSE)
 
 
-`<package description goes here>`
+Get a web stream from a
+[webRTC](https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API)
+data channel.
 
 [See a live demo](https://namespace.github.io/package-name/)
 
@@ -19,8 +21,6 @@
 </details>
 
 ## Install
-
-Installation instructions
 
 ```sh
 npm i -S @namespace/package
