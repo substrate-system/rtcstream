@@ -19,12 +19,12 @@ repository fields); any leftover template files.
 
 **Status:** ready-for-agent
 
-- [ ] Every public export (`fromDataChannel`, `connect`, the
+- [x] Every public export (`fromDataChannel`, `connect`, the
       `/signaling` adapters and `pair`, `chunk`, the `/node` entry) is
       documented with a working usage example.
-- [ ] Code examples in the README match the shipped signatures
+- [x] Code examples in the README match the shipped signatures
       (checked by review against `src/`).
-- [ ] The README states that a demo room holds two tabs and links to
+- [x] The README states that a demo room holds two tabs and links to
       the GitHub Pages demo.
-- [ ] No template placeholder text or names remain in the README or
+- [x] No template placeholder text or names remain in the README or
       `package.json`.
