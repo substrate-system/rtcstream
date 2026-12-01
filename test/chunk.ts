@@ -45,6 +45,25 @@ test('chunk: a string passes through as the same string', async t => {
     t.deepEqual(output, [text], 'should emit the one string unchanged')
 })
 
+test('chunk: a small binary chunk passes through as one piece', async t => {
+    const cases:[string, Binary][] = [
+        ['Uint8Array', new Uint8Array([1, 2, 3, 4])],
+        ['ArrayBuffer', new Uint8Array([1, 2, 3, 4]).buffer],
+        ['Blob', new Blob([new Uint8Array([1, 2, 3, 4])])],
+    ]
+    for (const [name, input] of cases) {
+        for (const size of [4, 5]) {
+            const output = await run(chunk(size), [input])
+            t.equal(output.length, 1, `${name}, size ${size}: one piece`)
+            t.deepEqual(
+                Array.from(await bytesOf(output[0])),
+                [1, 2, 3, 4],
+                `${name}, size ${size}: same bytes`
+            )
+        }
+    }
+})
+
 /**
  * Pipe `input` through `ts` and collect what comes out.
  */
