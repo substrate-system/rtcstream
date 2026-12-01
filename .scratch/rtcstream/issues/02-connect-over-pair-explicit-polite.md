@@ -33,19 +33,19 @@ new `src/signaling.ts` (`pair`, `SignalMessage` types); new
 `src/node.ts`; `test/index.ts` and the Node test shim; `package.json`
 (`node-datachannel` optional peerDependency metadata).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Two `connect()` calls joined by `pair()`, one `polite: true` and
+- [x] Two `connect()` calls joined by `pair()`, one `polite: true` and
       one `polite: false`, both resolve, and strings and binary
       round-trip in both directions (browser and Node suites).
-- [ ] The resolved result exposes `pc` and `channel`, and
+- [x] The resolved result exposes `pc` and `channel`, and
       `channel.readyState` is `'open'` at resolution.
-- [ ] Passing an `RTCPeerConnection` constructor option is used instead
+- [x] Passing an `RTCPeerConnection` constructor option is used instead
       of the global (verified in Node by injecting the polyfill
       explicitly through the main entry).
-- [ ] With no `RTCPeerConnection` option and no global, `connect()`
+- [x] With no `RTCPeerConnection` option and no global, `connect()`
       rejects or throws an `Error` (assert on type, not message text).
-- [ ] Non-default `channel` options (a custom `label` and `id`) are
+- [x] Non-default `channel` options (a custom `label` and `id`) are
       reflected on both peers' `channel`.
 - [x] Bundling the main entry for the browser does not pull in
       `node-datachannel` (checked by building the main entry with

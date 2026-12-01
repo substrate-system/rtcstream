@@ -10,12 +10,12 @@ job.
 **Touches:** new `src/util.ts` (`chunk`); `test/index.ts` (or a test
 module it imports).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] Property check over many random inputs and sizes: concatenating
       all output bytes equals concatenating all input bytes.
-- [ ] Property check: no output piece is larger than `size` bytes.
+- [x] Property check: no output piece is larger than `size` bytes.
 - [x] A string chunk passes through as the same string.
-- [ ] A binary chunk of at most `size` bytes passes through as one
+- [x] A binary chunk of at most `size` bytes passes through as one
       piece with the same bytes.
 - [x] Runs in both the browser and Node suites.
