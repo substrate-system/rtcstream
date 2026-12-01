@@ -47,7 +47,7 @@ new `src/signaling.ts` (`pair`, `SignalMessage` types); new
       rejects or throws an `Error` (assert on type, not message text).
 - [ ] Non-default `channel` options (a custom `label` and `id`) are
       reflected on both peers' `channel`.
-- [ ] Bundling the main entry for the browser does not pull in
+- [x] Bundling the main entry for the browser does not pull in
       `node-datachannel` (checked by building the main entry with
       esbuild and confirming the module is absent from its metafile
       inputs).

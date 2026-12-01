@@ -12,10 +12,10 @@ module it imports).
 
 **Status:** ready-for-agent
 
-- [ ] Property check over many random inputs and sizes: concatenating
+- [x] Property check over many random inputs and sizes: concatenating
       all output bytes equals concatenating all input bytes.
 - [ ] Property check: no output piece is larger than `size` bytes.
-- [ ] A string chunk passes through as the same string.
+- [x] A string chunk passes through as the same string.
 - [ ] A binary chunk of at most `size` bytes passes through as one
       piece with the same bytes.
-- [ ] Runs in both the browser and Node suites.
+- [x] Runs in both the browser and Node suites.
