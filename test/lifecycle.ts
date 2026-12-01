@@ -1,7 +1,7 @@
 import { test } from '@substrate-system/tapzero'
-import { connect } from '#rtc'
+import { connect, RTCPeerConnection } from '#rtc'
 import { fromDataChannel } from '../src/index.js'
-import { channelPair, signalingPair } from './helpers.js'
+import { channelPair, signalingPair, tap } from './helpers.js'
 
 const KiB = 1024
 const MiB = 1024 * KiB
@@ -177,6 +177,108 @@ test('a failed connect() peer connection errors both streams',
         b.close()
         await b.closed.catch(() => {})
     })
+
+class Stop extends Error {}
+
+/**
+ * An RTCPeerConnection class that keeps every instance it makes.
+ */
+function recording ():{
+    PC:typeof globalThis.RTCPeerConnection,
+    made:RTCPeerConnection[]
+} {
+    const made:RTCPeerConnection[] = []
+    class Recording extends RTCPeerConnection {
+        constructor (config?:RTCConfiguration) {
+            super(config)
+            made.push(this)
+        }
+    }
+    return { PC:Recording, made }
+}
+
+test('aborting before the remote answers rejects and closes the pc',
+    async t => {
+        const controller = new AbortController()
+        const [sa] = signalingPair()
+        // Abort once the offer is written, so a peer connection exists.
+        // Nobody listens on the other end, so no answer ever comes.
+        const signaling = tap(sa, msg => {
+            if (msg.type === 'description') {
+                queueMicrotask(() => controller.abort(new Stop()))
+            }
+            return msg
+        })
+        const { PC, made } = recording()
+
+        try {
+            await connect({
+                signaling,
+                polite:false,
+                signal:controller.signal,
+                RTCPeerConnection:PC
+            })
+            t.fail('connect() should reject')
+        } catch (err) {
+            t.ok(err instanceof Stop, 'should reject with the abort reason')
+        }
+        t.equal(made.length, 1, 'a peer connection should have been made')
+        t.equal(made[0].connectionState, 'closed',
+            'the peer connection should be closed')
+    })
+
+test('aborting during the role tie-break rejects with the reason',
+    async t => {
+        const controller = new AbortController()
+        const [sa] = signalingPair()
+        const signaling = tap(sa, msg => {
+            if (msg.type === 'hello') {
+                queueMicrotask(() => controller.abort(new Stop()))
+            }
+            return msg
+        })
+        const { PC, made } = recording()
+
+        try {
+            await connect({
+                signaling,
+                signal:controller.signal,
+                RTCPeerConnection:PC
+            })
+            t.fail('connect() should reject')
+        } catch (err) {
+            t.ok(err instanceof Stop, 'should reject with the abort reason')
+        }
+        t.ok(made.every(pc => pc.connectionState === 'closed'),
+            'no peer connection should be left open')
+    })
+
+test('an AbortSignal.timeout() rejects with a TimeoutError', async t => {
+    const [sa] = signalingPair()
+    try {
+        await connect({ signaling:sa, signal:AbortSignal.timeout(10) })
+        t.fail('connect() should reject')
+    } catch (err) {
+        t.equal((err as Error).name, 'TimeoutError',
+            'should reject with the timeout reason')
+    }
+})
+
+test('an already aborted signal rejects at once', async t => {
+    const [sa] = signalingPair()
+    const { PC, made } = recording()
+    try {
+        await connect({
+            signaling:sa,
+            signal:AbortSignal.abort(new Stop()),
+            RTCPeerConnection:PC
+        })
+        t.fail('connect() should reject')
+    } catch (err) {
+        t.ok(err instanceof Stop, 'should reject with the abort reason')
+    }
+    t.equal(made.length, 0, 'no peer connection should be made')
+})
 
 async function rejects (
     t:{ ok:(value:unknown, msg?:string) => void },

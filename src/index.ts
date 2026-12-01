@@ -409,6 +409,12 @@ export interface ConnectOptions
      * Default `globalThis.RTCPeerConnection`.
      */
     RTCPeerConnection?:typeof globalThis.RTCPeerConnection;
+    /**
+     * Aborting before open rejects `connect()` with the abort reason
+     * and closes the peer connection. Aborting after open closes the
+     * connection. Use `AbortSignal.timeout(ms)` for a timeout.
+     */
+    signal?:AbortSignal;
 }
 
 /**
@@ -432,8 +438,21 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
     }
 
     const { label = 'rtcstream', id = 0, ...channelOpts } = opts.channel ?? {}
+    const signal = opts.signal
+    signal?.throwIfAborted()
+
     const reader = opts.signaling.readable.getReader()
     const writer = opts.signaling.writable.getWriter()
+
+    // What an abort does depends on how far the connection has got
+    let onAbort = () => {}
+    const abort = () => onAbort()
+    signal?.addEventListener('abort', abort, { once:true })
+    const unlock = () => {
+        signal?.removeEventListener('abort', abort)
+        try { reader.releaseLock() } catch {}
+        try { writer.releaseLock() } catch {}
+    }
 
     const send = (msg:SignalMessage) => {
         writer.write(msg).catch(() => {})
@@ -444,10 +463,16 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
     const early:SignalMessage[] = []
     let polite:boolean
     try {
-        polite = opts.polite ?? await chooseRole(reader, send, early)
+        polite = opts.polite ?? await new Promise<boolean>((
+            resolve,
+            reject
+        ) => {
+            onAbort = () => reject(signal!.reason)
+            chooseRole(reader, send, early).then(resolve, reject)
+        })
     } catch (err) {
-        try { reader.releaseLock() } catch {}
-        try { writer.releaseLock() } catch {}
+        // releasing the reader also ends a pending read in chooseRole
+        unlock()
         throw err
     }
 
@@ -559,24 +584,34 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
 
     const release = () => {
         pc.close()
-        try { reader.releaseLock() } catch {}
-        try { writer.releaseLock() } catch {}
+        unlock()
     }
     dc.addEventListener('close', release, { once:true })
 
-    await new Promise<void>((resolve, reject) => {
-        if (dc.readyState === 'open') return resolve()
-        dc.addEventListener('open', () => resolve(), { once:true })
-        dc.addEventListener('close', () => {
-            reject(new Error('The data channel closed before it opened'))
-        }, { once:true })
-        pc.addEventListener('connectionstatechange', () => {
-            if (pc.connectionState !== 'failed') return
-            reject(new Error('The peer connection failed'))
-            dc.close()
-            release()
+    let failedBeforeOpen = () => {}
+    try {
+        await new Promise<void>((resolve, reject) => {
+            const stop = (err:unknown) => {
+                reject(err)
+                dc.close()
+                release()
+            }
+            onAbort = () => stop(signal!.reason)
+            failedBeforeOpen = () => {
+                if (pc.connectionState !== 'failed') return
+                stop(new Error('The peer connection failed'))
+            }
+            pc.addEventListener('connectionstatechange', failedBeforeOpen)
+            if (dc.readyState === 'open') return resolve()
+            dc.addEventListener('open', () => resolve(), { once:true })
+            dc.addEventListener('close', () => {
+                reject(new Error('The data channel closed before it opened'))
+            }, { once:true })
         })
-    })
+    } finally {
+        pc.removeEventListener('connectionstatechange', failedBeforeOpen)
+    }
+    onAbort = () => dc.close()
 
     // Made after open, because `pc.sctp` is null until the transport is
     // up. Messages arrive in later tasks, so none are missed.
