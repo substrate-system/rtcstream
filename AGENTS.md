@@ -37,6 +37,12 @@ import `node-datachannel`.
   tapout "auto-finishes" with exit 0, and Node exits 0 when nothing is
   left on the event loop. The Node shim also has a 60 s watchdog,
   because open native peer connections otherwise hang the process.
+- `#rtc` also exports `connect`: the `/node` entry under Node, the main
+  entry in browsers. Join two `connect()` calls with
+  `signalingPair()` from `test/helpers.ts`, which wraps `pair()` and
+  adds the loopback copy of mDNS candidates described below.
+- tapzero prints a test's assertions only when the test ends, so a
+  stalled test shows none of its `ok` lines.
 - When joining peers by hand, queue ICE candidates until the remote
   description is set (Firefox gathers early). Headless Chromium on
   macOS cannot resolve its own mDNS `.local` candidates, so

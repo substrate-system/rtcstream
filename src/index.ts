@@ -208,13 +208,22 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
     let pending:RTCIceCandidateInit[]|null = []
 
     /**
-     * Make and send an offer. The first negotiation is started here,
+     * Make and send an offer.
+     *
+     * Only the impolite peer makes the first offer. Starting with glare
+     * makes the polite peer roll back mid-gathering, and Chromium then
+     * sometimes never gathers candidates for its answer. Perfect
+     * negotiation still handles every later offer.
+     *
+     * The first negotiation is started here, not from the event,
      * because the node-datachannel polyfill never fires
      * `negotiationneeded` and has already set a local offer by the time
-     * the channel exists. Later negotiations come from the event.
+     * the channel exists.
      */
     const negotiate = async (initial:boolean) => {
         if (makingOffer) return
+        // no remote description yet
+        if (polite && pending) return
         if (!initial && pc.signalingState !== 'stable') return
         try {
             makingOffer = true
@@ -244,7 +253,7 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
         id
     })
     const stream = fromDataChannel(dc)
-    negotiate(true)
+    if (!polite) negotiate(true)
 
     const addCandidate = (init:RTCIceCandidateInit) => {
         pc.addIceCandidate(init).catch(() => {
