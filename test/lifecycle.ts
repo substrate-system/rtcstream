@@ -162,7 +162,7 @@ test('a failed connect() peer connection errors both streams',
         // ICE gives up.
         Object.defineProperty(a.pc, 'connectionState', {
             configurable:true,
-            get: () => 'failed'
+            get:() => 'failed'
         })
         a.pc.dispatchEvent(new Event('connectionstatechange'))
 
