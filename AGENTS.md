@@ -13,3 +13,36 @@ Default label vocabulary. See `docs/agents/triage-labels.md`.
 
 Single-context layout. See `docs/agents/domain.md`.
 <!-- redeye:end -->
+
+## Source layout
+
+The build compiles each top-level `src/*.ts` file on its own (no
+bundling), and each one becomes a package subpath. Internal modules
+must also live at the top level of `src/`. The main entry must never
+import `node-datachannel`.
+
+## Tests
+
+- One tapzero suite, `test/index.ts`, runs in Node (`npm run
+  test:node`) and in browsers (`test:browser` is Chromium,
+  `test:firefox`, `test:webkit`). `npm test` builds, then runs Node and
+  Chromium. CI also runs Firefox.
+- Test code gets `RTCPeerConnection` from `#rtc` (the `imports` map in
+  `package.json`). esbuild picks `test/rtc/node.ts`
+  (node-datachannel polyfill) under `--platform=node`, and
+  `test/rtc/browser.ts` (the global) otherwise. Keep the
+  `all done` test last: it calls `finish()` from the shim.
+- Every runner pipes into `test/tap-strict.mjs`, which fails unless
+  tapzero prints its final `# ok`. Without it, a stalled test passes:
+  tapout "auto-finishes" with exit 0, and Node exits 0 when nothing is
+  left on the event loop. The Node shim also has a 60 s watchdog,
+  because open native peer connections otherwise hang the process.
+- When joining peers by hand, queue ICE candidates until the remote
+  description is set (Firefox gathers early). Headless Chromium on
+  macOS cannot resolve its own mDNS `.local` candidates, so
+  `test/helpers.ts` also adds a `127.0.0.1` copy of each.
+- Local limits on macOS: Playwright's Firefox sends no packets to LAN
+  or loopback addresses, and WebKit gathers no host candidates, so
+  `test:firefox` and `test:webkit` fail locally. Firefox passes on
+  Linux (CI).
+- Do not sleep in tests. Wait on stream reads and promises.

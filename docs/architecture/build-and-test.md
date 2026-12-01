@@ -12,22 +12,26 @@ Sources: [`package.json`](../../package.json),
 |--------|------|--------|
 | `build` | Empties `dist/`, runs the four esbuild passes and `tsc` declarations. See [modules.md](modules.md#build-outputs). | present |
 | `lint` | ESLint over `**/*.{ts,js}` with `newneostandard` | present |
-| `test` | `build`, then bundles `test/index.ts` with esbuild and pipes it into tapout (headless browser) | present |
+| `test` | `build`, then `test:node` and `test:browser` | present |
+| `test:node` | Bundles `test/index.ts` for Node with esbuild and runs it with `node` | present |
+| `test:browser`, `test:firefox`, `test:webkit` | Bundles `test/index.ts` and pipes it into tapout in that browser. WebKit is local-only. | present |
 | `start` | Vite dev server for `example/` on port 8888 | present |
 | `build-example` | Vite build of `example/` into `public/` with `--base="/repo-name"` | present. The base path is a template placeholder (fixed by ticket 09). |
 | `toc` | Regenerates the README table of contents | present |
 
 ## Test harness
 
-Today `test/index.ts` holds one placeholder tapzero test that runs in
-the browser through tapout.
+`test/index.ts` is one tapzero suite. It gets `RTCPeerConnection` from
+`#rtc`, which resolves at bundle time to `test/rtc/node.ts` or
+`test/rtc/browser.ts`. Every run pipes through `test/tap-strict.mjs`,
+which fails a run that does not reach tapzero's final `# ok`.
 
-The planned harness ([ADR-008](../adr/ADR-008-real-peer-testing.md)):
+The harness ([ADR-008](../adr/ADR-008-real-peer-testing.md)):
 
 | Runner | Runtime | Peer implementation | Status |
 |--------|---------|---------------------|--------|
-| Shared suite through tapout | Chromium, Firefox (CI), WebKit (local) | Browser `RTCPeerConnection` | planned (ticket 01) |
-| Shared suite bundled for Node | Node | `node-datachannel` through `/node` | planned (tickets 01, 02) |
+| Shared suite through tapout | Chromium, Firefox (CI), WebKit (local) | Browser `RTCPeerConnection` | present |
+| Shared suite bundled for Node | Node | `node-datachannel` polyfill (through `/node` after ticket 02) | present |
 | Cross-runtime runner with a `ws` relay | Node and browser | Both | planned (ticket 08) |
 
 ## Demo
@@ -42,7 +46,7 @@ placeholder. The two-tab chat and file-transfer demo is planned
 
 | Workflow | Trigger | Does |
 |----------|---------|------|
-| `nodejs.yml` | Every push | Node 22 on Ubuntu 22.04: install, build, lint, then `npm test` under `xvfb-run`. 5 minute timeout. |
+| `nodejs.yml` | Every push | Node 22 on Ubuntu 22.04: install, build, lint, install Playwright Chromium and Firefox, then `npm test` and `npm run test:firefox` under `xvfb-run`. 5 minute timeout. |
 | `check-workflows.yaml` | Push to `main`, every PR | Lints workflows with zizmor |
 | `gh-pages.yml` | Push to `main`, manual | `build-example` and deploys `public/` to GitHub Pages |
 | `auto-dependabot.yml` | Dependabot PRs to `main` | Runs tests and merges on success |
