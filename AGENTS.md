@@ -56,3 +56,21 @@ import `node-datachannel`.
   `test/chunk.ts`). Import it from `test/index.ts` above the `all done`
   test so it runs in every suite. Property-style tests use a seeded
   PRNG, so a failure can be replayed.
+
+## Streams and flow control
+
+- A `WritableStream` errors as a whole when the sink rejects or the
+  strategy's `size()` throws. A write that must fail on its own (for
+  example `maxMessageSize`) is checked on the writer, before queueing:
+  `fromDataChannel` overrides `getWriter()` on its writable for this.
+- `ByteLengthQueuingStrategy` returns NaN for strings, so the writable
+  uses its own `size` (UTF-8 length, `Blob.size`, `byteLength`).
+- node-datachannel can deliver `bufferedamountlow` late, after the
+  buffer has filled again. Re-check `bufferedAmount` on each event
+  instead of trusting it. `bufferedamountlow` only fires on crossing
+  down, so never wait when already at or below the threshold.
+- `pc.sctp` is null until the transport is up. `connect()` builds the
+  streams after the channel opens, so `sctp.maxMessageSize` is known.
+- To test a send stuck on backpressure, close the remote peer
+  connection. Closing the local channel lets the buffer drain while
+  `closing`, so a missing close handler would not show.
