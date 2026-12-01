@@ -38,4 +38,7 @@ Started: 2026-12-01T05:30:16.489Z
   branch: rtcstream--rtcstream-09-two-tab-demo
   exit: 0
   completed: 2026-12-01T07:05:54.716Z
-- [ ] 10-readme-and-metadata.md
+- [x] 10-readme-and-metadata.md
+  branch: rtcstream--rtcstream-10-readme-and-metadata
+  exit: 0
+  completed: 2026-12-01T07:09:12.832Z
