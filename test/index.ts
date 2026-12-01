@@ -52,6 +52,68 @@ test('binary arrives as a Uint8Array with the same bytes', async t => {
     pair.destroy()
 })
 
+test('N writes arrive as N reads, in order', async t => {
+    const pair = channelPair()
+    await pair.open
+    const a = fromDataChannel(pair.a)
+    const b = fromDataChannel(pair.b)
+    const writer = a.writable.getWriter()
+    const reader = b.readable.getReader()
+
+    const sent:(string|number[])[] = []
+    for (let i = 0; i < 20; i++) {
+        // alternate strings and binary of varying length
+        sent.push(i % 2 ?
+            'msg ' + i :
+            Array.from({ length:i + 1 }, (_, j) => (i + j) % 256))
+    }
+    for (const msg of sent) {
+        writer.write(typeof msg === 'string' ? msg : new Uint8Array(msg))
+    }
+    await writer.ready
+
+    const got:(string|number[])[] = []
+    for (let i = 0; i < sent.length; i++) {
+        const { value } = await reader.read()
+        got.push(typeof value === 'string' ?
+            value :
+            Array.from(value as Uint8Array))
+    }
+
+    t.deepEqual(got, sent, 'should get the same messages in order')
+    pair.destroy()
+})
+
+test('wrapping a connecting channel', async t => {
+    const pair = channelPair()
+    t.equal(pair.a.readyState, 'connecting', 'channel starts connecting')
+
+    const a = fromDataChannel(pair.a)
+    const b = fromDataChannel(pair.b)
+    t.ok(a.readable instanceof ReadableStream, 'returns a readable now')
+    t.ok(a.writable instanceof WritableStream, 'returns a writable now')
+    t.equal(a.channel, pair.a, 'channel is the one passed in')
+
+    const writer = a.writable.getWriter()
+    const writes = Promise.all([
+        writer.write('early'),
+        writer.write(new Uint8Array([1, 2]))
+    ])
+
+    const reader = b.readable.getReader()
+    const first = await reader.read()
+    const second = await reader.read()
+    await writes
+
+    t.equal(first.value, 'early', 'first early write arrives')
+    t.deepEqual(
+        Array.from(second.value as Uint8Array),
+        [1, 2],
+        'second early write arrives'
+    )
+    pair.destroy()
+})
+
 test('all done', () => {
     finish()
 })
