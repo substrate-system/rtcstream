@@ -10,8 +10,8 @@ test('chunk: output bytes concatenate to the input bytes', async t => {
         const size = 1 + Math.floor(rand() * 64)
         const input = randomChunks(rand)
         const output = await run(chunk(size), input)
-        const want = concat(input.map(bytesOf))
-        const got = concat(output.map(bytesOf))
+        const want = concat(await Promise.all(input.map(bytesOf)))
+        const got = concat(await Promise.all(output.map(bytesOf)))
         if (!sameBytes(got, want)) {
             ok = false
             t.fail(`run ${i} (size ${size}) should keep every byte`)
@@ -19,6 +19,24 @@ test('chunk: output bytes concatenate to the input bytes', async t => {
         }
     }
     t.ok(ok, `${RUNS} random runs should keep every byte in order`)
+})
+
+test('chunk: no output piece is larger than size', async t => {
+    const rand = prng(2)
+    let ok = true
+    for (let i = 0; i < RUNS; i++) {
+        const size = 1 + Math.floor(rand() * 64)
+        const output = await run(chunk(size), randomChunks(rand))
+        const lengths = await Promise.all(
+            output.map(async piece => (await bytesOf(piece)).byteLength)
+        )
+        if (lengths.some(n => n > size)) {
+            ok = false
+            t.fail(`run ${i} emitted a piece larger than ${size} bytes`)
+            break
+        }
+    }
+    t.ok(ok, `${RUNS} random runs should emit no piece larger than size`)
 })
 
 /**
@@ -43,11 +61,11 @@ async function run<I, O> (
 
 /**
  * Random binary chunks of mixed types: `Uint8Array`, a view into the
- * middle of a bigger buffer, and a bare `ArrayBuffer`.
+ * middle of a bigger buffer, a bare `ArrayBuffer`, and a `Blob`.
  */
-function randomChunks (rand:() => number):(ArrayBuffer|Uint8Array)[] {
+function randomChunks (rand:() => number):Binary[] {
     const count = Math.floor(rand() * 6)
-    const chunks:(ArrayBuffer|Uint8Array)[] = []
+    const chunks:Binary[] = []
     for (let i = 0; i < count; i++) {
         const len = Math.floor(rand() * 300)
         const pad = Math.floor(rand() * 4)
@@ -55,19 +73,26 @@ function randomChunks (rand:() => number):(ArrayBuffer|Uint8Array)[] {
         for (let j = 0; j < backing.length; j++) {
             backing[j] = Math.floor(rand() * 256)
         }
-        const kind = Math.floor(rand() * 3)
+        const kind = Math.floor(rand() * 4)
         chunks.push(
             kind === 0 ?
                 backing.slice(pad, pad + len) :
                 kind === 1 ?
                     backing.subarray(pad, pad + len) :
-                    backing.slice(pad, pad + len).buffer
+                    kind === 2 ?
+                        backing.slice(pad, pad + len).buffer :
+                        new Blob([backing.subarray(pad, pad + len)])
         )
     }
     return chunks
 }
 
-function bytesOf (piece:unknown):Uint8Array {
+type Binary = ArrayBuffer|Uint8Array|Blob
+
+async function bytesOf (piece:unknown):Promise<Uint8Array> {
+    if (piece instanceof Blob) {
+        return new Uint8Array(await piece.arrayBuffer())
+    }
     if (piece instanceof ArrayBuffer) return new Uint8Array(piece)
     if (ArrayBuffer.isView(piece)) {
         return new Uint8Array(
