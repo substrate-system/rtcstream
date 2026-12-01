@@ -6,7 +6,10 @@ Started: 2026-12-01T05:30:16.489Z
   branch: rtcstream--rtcstream-01-fromdatachannel-tracer-bullet
   exit: 0
   completed: 2026-12-01T05:54:16.537Z
-- [ ] 02-connect-over-pair-explicit-polite.md
+- [x] 02-connect-over-pair-explicit-polite.md
+  branch: rtcstream--rtcstream-02-connect-over-pair-explicit-polite
+  exit: 0
+  completed: 2026-12-01T06:14:03.785Z
 - [ ] 03-automatic-role-selection-and-glare.md
 - [ ] 04-flow-control.md
 - [ ] 05-close-abort-error-lifecycle.md

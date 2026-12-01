@@ -1,4 +1,9 @@
 import { RTCPeerConnection } from '#rtc'
+import {
+    pair,
+    type Signaling,
+    type SignalMessage
+} from '../src/signaling.js'
 
 export interface ChannelPair {
     a:RTCDataChannel;
@@ -81,4 +86,36 @@ function opened (dc:RTCDataChannel):Promise<void> {
     return new Promise(resolve => {
         dc.addEventListener('open', () => resolve(), { once:true })
     })
+}
+
+/**
+ * Two linked in-memory signaling pairs, like `pair()`, except that each
+ * mDNS `.local` host candidate is also delivered as a `127.0.0.1` copy.
+ * Headless Chromium on macOS cannot resolve its own mDNS names.
+ */
+export function signalingPair ():[Signaling, Signaling] {
+    const [a, b] = pair()
+    return [withLoopback(a), withLoopback(b)]
+}
+
+function withLoopback (s:Signaling):Signaling {
+    const readable = s.readable.pipeThrough(
+        new TransformStream<SignalMessage, SignalMessage>({
+            transform (msg, controller) {
+                controller.enqueue(msg)
+                if (msg.type !== 'candidate' || !msg.candidate) return
+                const line = msg.candidate.candidate
+                const host = line?.match(/\S+\.local/)
+                if (!line || !host) return
+                controller.enqueue({
+                    type:'candidate',
+                    candidate:{
+                        ...msg.candidate,
+                        candidate:line.replace(host[0], '127.0.0.1')
+                    }
+                })
+            }
+        })
+    )
+    return { readable, writable:s.writable }
 }
