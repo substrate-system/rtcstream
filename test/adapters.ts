@@ -1,6 +1,6 @@
 import { test } from '@substrate-system/tapzero'
 import { connect } from '#rtc'
-import { fromMessagePort } from '../src/signaling.js'
+import { fromMessagePort, fromCallbacks } from '../src/signaling.js'
 import { loopback } from './helpers.js'
 import { roundTrip, closeBoth } from './roles.js'
 
@@ -14,4 +14,47 @@ test('connect() over the two ports of a MessageChannel', async t => {
     await closeBoth(a, b)
     mc.port1.close()
     mc.port2.close()
+})
+
+/**
+ * A tiny in-memory emitter: one side's `send` is delivered,
+ * asynchronously and in order, to the other side's listeners.
+ */
+export function emitterPair ():[Emitter, Emitter] {
+    const a = new Emitter()
+    const b = new Emitter()
+    a.remote = b
+    b.remote = a
+    return [a, b]
+}
+
+export class Emitter {
+    remote:Emitter|null = null
+    listeners = new Set<(data:unknown) => void>()
+    unsubscribed = 0
+
+    send = (data:unknown):void => {
+        const to = this.remote!
+        queueMicrotask(() => {
+            for (const fn of to.listeners) fn(data)
+        })
+    }
+
+    onMessage = (cb:(data:unknown) => void):() => void => {
+        this.listeners.add(cb)
+        return () => {
+            this.unsubscribed++
+            this.listeners.delete(cb)
+        }
+    }
+}
+
+test('connect() over an in-memory emitter with fromCallbacks', async t => {
+    const [ea, eb] = emitterPair()
+    const [a, b] = await Promise.all([
+        connect({ signaling:loopback(fromCallbacks(ea)) }),
+        connect({ signaling:loopback(fromCallbacks(eb)) })
+    ])
+    t.ok(await roundTrip(a, b), 'data round-trips both ways')
+    await closeBoth(a, b)
 })

@@ -59,21 +59,24 @@ export interface AdapterOptions<T = unknown> {
 }
 
 /**
- * The transport surface an adapter needs. `subscribe` is called once,
- * when the adapter is created, and returns an unsubscribe function.
+ * A generic transport, as two callbacks. `onMessage(cb)` registers a
+ * listener and returns a function that removes it. The transport must
+ * keep one peer's messages in order and must not drop them once both
+ * ends are listening.
  */
-export interface Transport<T> {
+export interface Callbacks<T = unknown> {
     send(data:T):void|Promise<void>;
-    subscribe(onData:(data:T) => void):() => void;
+    onMessage(cb:(data:T) => void):() => void;
 }
 
 /**
- * Build a signaling pair over any transport, applying the shared
- * adapter options. Listening starts now, not on the first read, so
- * messages that arrive before anyone reads are queued.
+ * Signaling over a pair of callbacks. This is the core the other
+ * adapters build on. `onMessage` is called now, not on the first read,
+ * so messages that arrive before anyone reads are queued. Cancelling
+ * the readable calls the unsubscribe function `onMessage` returned.
  */
-export function fromTransport<T> (
-    transport:Transport<T>,
+export function fromCallbacks<T = unknown> (
+    callbacks:Callbacks<T>,
     opts:AdapterOptions<T> = {}
 ):Signaling {
     const encode = opts.encode ?? ((msg:SignalMessage) => msg as T)
@@ -81,16 +84,17 @@ export function fromTransport<T> (
     const filter = opts.filter
 
     let unsubscribe:(() => void)|null = null
+    let stopped = false
     const stop = () => {
-        const fn = unsubscribe
-        unsubscribe = null
-        fn?.()
+        if (stopped) return
+        stopped = true
+        unsubscribe?.()
     }
 
     const readable = new ReadableStream<SignalMessage>({
         start (controller) {
-            unsubscribe = transport.subscribe(data => {
-                if (!unsubscribe) return
+            unsubscribe = callbacks.onMessage(data => {
+                if (stopped) return
                 let msg:unknown
                 try {
                     msg = decode(data)
@@ -102,6 +106,8 @@ export function fromTransport<T> (
                 if (filter && !filter(msg)) return
                 controller.enqueue(msg as SignalMessage)
             })
+            // a decode error during registration stopped us early
+            if (stopped) unsubscribe()
         },
         cancel () {
             stop()
@@ -110,7 +116,7 @@ export function fromTransport<T> (
 
     const writable = new WritableStream<SignalMessage>({
         async write (msg) {
-            await transport.send(encode(msg))
+            await callbacks.send(encode(msg))
         }
     })
 
@@ -124,9 +130,9 @@ export function fromMessagePort<T = unknown> (
     port:MessagePort,
     opts?:AdapterOptions<T>
 ):Signaling {
-    const signaling = fromTransport<T>({
+    const signaling = fromCallbacks<T>({
         send: data => port.postMessage(data),
-        subscribe: onData => {
+        onMessage: onData => {
             const listener = (ev:MessageEvent) => onData(ev.data)
             port.addEventListener('message', listener)
             return () => port.removeEventListener('message', listener)
