@@ -86,7 +86,10 @@ function wrap (
         maxQueued
     } = opts
     dc.binaryType = 'arraybuffer'
-    dc.bufferedAmountLowThreshold = bufferedAmountLowThreshold
+    // node-datachannel throws when this is set on a closed channel
+    if (dc.readyState !== 'closed') {
+        dc.bufferedAmountLowThreshold = bufferedAmountLowThreshold
+    }
 
     let settle!:(err?:Error) => void
     const closed = new Promise<void>((resolve, reject) => {
@@ -108,6 +111,8 @@ function wrap (
         fail((ev as RTCErrorEvent).error ??
             new Error('The data channel errored'))
     }, { once:true })
+    // a closed channel fires no more events
+    if (dc.readyState === 'closed') settle()
 
     // true once the readable has ended, errored or been cancelled
     let done = false

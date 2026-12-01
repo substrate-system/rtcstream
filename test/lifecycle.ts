@@ -360,3 +360,21 @@ async function rejects (
         t.ok(err instanceof Error, msg)
     }
 }
+
+test('fromDataChannel on a closed channel ends right away', async t => {
+    const pair = channelPair()
+    await pair.open
+    const ended = new Promise(resolve => {
+        pair.a.addEventListener('close', resolve, { once:true })
+    })
+    pair.b.close()
+    await ended
+    t.equal(pair.a.readyState, 'closed', 'the channel should be closed')
+
+    const a = fromDataChannel(pair.a)
+    await a.closed
+    t.ok(true, 'closed should resolve')
+    const end = await a.readable.getReader().read()
+    t.equal(end.done, true, 'the readable should end')
+    pair.destroy()
+})
