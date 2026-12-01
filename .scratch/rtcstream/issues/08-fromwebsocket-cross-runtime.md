@@ -19,16 +19,16 @@ when it finishes, pass or fail.
 runner and browser test entry under `test/`; `package.json` (`ws`
 devDependency, new script wired into `npm test`).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The Node peer and the browser peer both resolve `connect()`
+- [x] The Node peer and the browser peer both resolve `connect()`
       through the relay.
-- [ ] A message sent from Node is read in the browser and a message
+- [x] A message sent from Node is read in the browser and a message
       sent from the browser is read in Node; the run fails unless both
       directions succeed.
-- [ ] Writing to a `fromWebSocket` writable before the socket is open
+- [x] Writing to a `fromWebSocket` writable before the socket is open
       delivers the message once it opens.
-- [ ] Custom `encode`/`decode` and `filter` options are honored by
+- [x] Custom `encode`/`decode` and `filter` options are honored by
       `fromWebSocket`.
 - [x] The relay process and the Node peer exit when the run ends; no
       process is left running.

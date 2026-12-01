@@ -22,7 +22,7 @@ tabs and chats and sends files between them without running a server.
 `package.json` (`build-example` base path, `@preact/signals` if not
 present).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] Opening the demo in two tabs with the same hash connects them,
       with no `polite` configured.
