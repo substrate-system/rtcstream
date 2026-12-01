@@ -15,7 +15,12 @@ Shared options: `encode`, `decode` and `filter(msg)`. `filter` lets a
 caller ignore unrelated traffic on a shared transport. Build the shared
 option handling so ticket 08's `fromWebSocket` can reuse it.
 
-**Blocked by:** 02
+Every adapter starts listening to its transport when it is created, not
+when its readable is first read. Messages that arrive between creation
+and `connect()` are queued, not lost. The nonce tie-break (ADR-004)
+relies on this.
+
+**Blocked by:** 02, 03
 **Touches:** `src/signaling.ts` (three adapters, shared adapter option
 type); `test/index.ts`.
 
@@ -36,3 +41,11 @@ type); `test/index.ts`.
       encoded form, and the connection still succeeds.
 - [ ] Cancelling a `fromCallbacks` readable calls the unsubscribe
       function returned by `onMessage`.
+- [ ] Late join over `BroadcastChannel` (browser suite): the first
+      peer calls `connect()` with `polite` omitted and writes its
+      `hello`. Only then is the second peer's `BroadcastChannel` and
+      adapter created and its `connect()` called. Both resolve and
+      round-trip data.
+- [ ] A message posted on a transport after its adapter is created,
+      but before the adapter's readable is read, is still delivered
+      when the readable is read.

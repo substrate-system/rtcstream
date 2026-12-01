@@ -1,0 +1,51 @@
+# Glossary
+
+Canonical vocabulary for `@substrate-system/rtcstream`. One entry per
+term. Mechanics live in the [ADRs](adr/INDEX.md) and the
+[architecture inventory](architecture/INDEX.md).
+
+## Library
+
+- **Connection** -- The object returned by `fromDataChannel` and
+  `connect`: `readable`, `writable`, `closed`, `close()`, `channel`, and
+  (for `connect()`) `pc`. Its shape copies `WebSocketStream`.
+- **Message semantics** -- One write is one `send()`, and one received
+  message is one chunk on the readable. Message boundaries are
+  preserved, and bytes are never coalesced or split by the library.
+- **Send backpressure** -- The writable waits while the channel's
+  `bufferedAmount` plus the next chunk is above `highWaterMark`.
+- **Receive queue** -- Incoming messages that the readable has not yet
+  delivered. Unbounded unless `maxQueued` is set.
+
+## Signaling and negotiation
+
+- **Signaling** -- The out-of-band exchange of signal messages that
+  sets up and maintains a peer connection.
+- **Signaling pair** -- A `{readable, writable}` pair of signal messages
+  that carries traffic for exactly one remote peer. The caller owns it.
+- **Signal message** -- A plain, JSON-serializable object discriminated
+  on `type`: `hello`, `description`, or `candidate`.
+- **Signaling adapter** -- A `/signaling` function that turns a
+  transport (BroadcastChannel, WebSocket, MessagePort, callbacks) into a
+  signaling pair. `pair()` is the in-memory adapter.
+- **Perfect negotiation** -- The W3C/MDN negotiation pattern that
+  `connect()` uses. One peer is polite and one is impolite, so offer
+  collisions resolve without coordination.
+- **Polite peer** -- In perfect negotiation, the peer that rolls back
+  its own offer when the two offers collide. The other peer is the
+  **impolite peer**.
+- **Glare** -- Both peers sending an offer at the same time.
+- **Nonce tie-break** -- Automatic role selection. Each peer sends a
+  `hello` with a random nonce, and the lower nonce is polite. A peer
+  replies to any `hello` that does not acknowledge its own nonce, so a
+  peer that starts late still learns the other's nonce.
+- **Ack** -- The `ack` field of a `hello`: the remote nonce the sender
+  has seen.
+- **Pre-negotiated channel** -- A data channel that both peers create
+  with `negotiated: true` and an agreed `id`, instead of one peer
+  receiving it through `ondatachannel`.
+
+## Demo
+
+- **Room** -- In the demo, the `BroadcastChannel` name taken from the
+  URL hash. A room holds two tabs.

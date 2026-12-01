@@ -84,3 +84,7 @@ cp ./node_modules/@namespace/package/dist/module.min.js ./public
 ```html
 <script type="module" src="./module.min.js"></script>
 ```
+
+## See Also
+
+* [Establishing a connection: The WebRTC perfect negotiation pattern](https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API/Perfect_negotiation)

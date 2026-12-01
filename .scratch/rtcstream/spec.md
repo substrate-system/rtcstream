@@ -216,27 +216,80 @@ channel is still `connecting`, the streams wait for `open` internally.
   `negotiated: true` and the agreed `id`. There is no `ondatachannel`
   path in `connect()`.
 - **Trickle ICE only.** Candidates are sent as they are gathered.
-- **Role selection**: if `polite` is given, use it. Otherwise each peer
-  sends a random nonce over signaling before negotiating. The peer with
-  the lower nonce is polite. Equal nonces are re-rolled.
+- **Role selection**: if `polite` is given, use it and send no `hello`.
+  Otherwise the peers run the nonce tie-break described below before
+  negotiating.
 - Signaling stays live for the whole lifetime of the connection
   (perfect negotiation needs it for ICE restarts and renegotiation).
   When the connection closes, `connect()` releases its reader and writer
   locks on the signaling streams but never closes or cancels them,
   because the caller owns the transport.
 
+### Nonce tie-break
+
+A peer that starts first may send its `hello` before the remote peer is
+listening (for example, a second tab that opens later on the same
+`BroadcastChannel`). That message is lost. The tie-break recovers by
+having each peer acknowledge the remote nonce it has seen.
+
+Each peer holds a current random `nonce`. The protocol:
+
+1. On start, send `{type: 'hello', nonce}` with no `ack`.
+2. On receiving a `hello` before roles are settled:
+   - If its `nonce` equals ours, pick a new nonce and send
+     `{type: 'hello', nonce}` with no `ack`. Roles stay unsettled.
+   - Otherwise, settle roles: the peer with the lower nonce is polite.
+     If the message's `ack` is not our current nonce, first send
+     `{type: 'hello', nonce, ack: remoteNonce}`.
+3. After roles are settled, ignore every `hello`.
+4. Start negotiating only after roles are settled. The reply in step 2
+   is written before any `description` or `candidate`, so an ordered
+   transport delivers it to the remote peer first.
+
+Worked cases:
+
+- Late join: A's `hello(a)` is lost. B sends `hello(b)`. A settles and
+  replies `hello(a, ack b)`. B settles and does not reply. Three
+  messages in total.
+- Simultaneous start: each peer receives a plain `hello`, settles and
+  replies once with an `ack`. Each reply acknowledges its receiver, so
+  nobody replies again. Four messages in total.
+- Equal nonces: each peer that sees the equal nonce re-rolls and sends
+  a plain `hello`, and the same rules apply to the new nonces.
+
+When nonces differ, each peer writes at most two `hello` messages.
+
+A peer that restarts during a live connection (for example, a reloaded
+tab) sends a fresh `hello`, which the surviving peer ignores. Once the
+old connection closes and the surviving side calls `connect()` again,
+its plain `hello` gets an `ack` reply and the two peers reconnect.
+Automatic reconnection is not part of the library.
+
 ### Signal message protocol
 
 Signal messages are plain, JSON-serializable objects, a discriminated
 union on `type`:
 
-- `{type: 'hello', nonce: number}` -- role tie-break
+- `{type: 'hello', nonce: number, ack?: number}` -- role tie-break.
+  `ack` is the remote nonce this peer has seen.
 - `{type: 'description', description: RTCSessionDescriptionInit}`
 - `{type: 'candidate', candidate: RTCIceCandidateInit|null}`
 
 The core assumes that one signaling stream pair carries traffic for
 exactly one remote peer. Addressing, rooms and multi-peer routing belong
 to the caller or their signaling server.
+
+The core also requires two things of a signaling transport:
+
+- **Ordered delivery.** Messages from one peer arrive in the order they
+  were sent.
+- **Delivery once both ends are listening.** A message may be lost if
+  the remote peer is not yet listening, and the nonce tie-break
+  recovers from that. Loss after both ends are listening is not
+  handled.
+
+`BroadcastChannel`, `MessagePort` and WebSocket meet both. A
+`fromCallbacks` transport must meet them too, and the README says so.
 
 ### Signaling adapters (`/signaling`)
 
@@ -255,6 +308,10 @@ Each adapter returns a `{readable, writable}` pair of signal messages:
 
 Shared adapter options: `encode`, `decode` and `filter(msg)`. `filter`
 lets a caller ignore unrelated traffic on a shared transport.
+
+Every adapter starts listening to its transport when it is created, not
+when its readable is first read. Messages that arrive between creation
+and `connect()` are queued in the readable, not lost.
 
 ### Utility (`/util`)
 

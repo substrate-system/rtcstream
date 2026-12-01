@@ -1,5 +1,4 @@
 {
-  "private": true,
   "type": "module",
   "version": "0.0.0",
   "main": "dist/index.js",
@@ -38,6 +37,9 @@
     "postversion": "git push --follow-tags && npm publish",
     "prepublishOnly": "npm run build"
   },
+  "dependencies": {
+    "@substrate-system/stream": "^0.0.9"
+  },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.5",
     "@substrate-system/debug": "^0.9.64",
@@ -59,8 +61,5 @@
     "vite": "^8.1.0"
   },
   "author": "nichoth <nichoth@nichoth.com> (https://nichoth.com)",
-  "license": "SEE LICENSE IN LICENSE",
-  "dependencies": {
-    "@substrate-system/stream": "^0.0.9"
-  }
+  "license": "SEE LICENSE IN LICENSE"
 }
