@@ -17,7 +17,7 @@ by review.
 **Touches:** `README.md`; `package.json` (description, keywords,
 repository fields); any leftover template files.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] Every public export (`fromDataChannel`, `connect`, the
       `/signaling` adapters and `pair`, `chunk`, the `/node` entry) is
