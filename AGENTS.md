@@ -46,3 +46,7 @@ import `node-datachannel`.
   `test:firefox` and `test:webkit` fail locally. Firefox passes on
   Linux (CI).
 - Do not sleep in tests. Wait on stream reads and promises.
+- Tests for one module can live in their own file (for example
+  `test/chunk.ts`). Import it from `test/index.ts` above the `all done`
+  test so it runs in every suite. Property-style tests use a seeded
+  PRNG, so a failure can be replayed.
