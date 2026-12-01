@@ -160,3 +160,69 @@ function cloneCallbacks<T> (target:MessagePort|BroadcastChannel):Callbacks<T> {
         }
     }
 }
+
+/**
+ * The part of a WebSocket that `fromWebSocket` uses. Browser
+ * `WebSocket`, Node's global `WebSocket` and `ws` sockets all have it.
+ */
+export interface WebSocketLike {
+    readonly readyState:number;
+    send(data:any):void;
+    addEventListener(type:string, listener:(ev:any) => void):void;
+    removeEventListener(type:string, listener:(ev:any) => void):void;
+}
+
+const CONNECTING = 0
+const OPEN = 1
+
+/**
+ * Signaling over a WebSocket. JSON encoding by default: `encode` is
+ * `JSON.stringify`, and `decode` parses strings and passes other data
+ * through. A write made while the socket is still connecting is sent
+ * once it opens. A write rejects if the socket is closing or closed.
+ */
+export function fromWebSocket<T = unknown> (
+    ws:WebSocketLike,
+    opts:AdapterOptions<T> = {}
+):Signaling {
+    const json:AdapterOptions<T> = {
+        encode:msg => JSON.stringify(msg) as T,
+        decode:data => typeof data === 'string' ? JSON.parse(data) : data
+    }
+    return fromCallbacks<T>({
+        async send (data) {
+            if (ws.readyState === CONNECTING) await whenOpen(ws)
+            if (ws.readyState !== OPEN) {
+                throw new Error('The WebSocket is not open')
+            }
+            ws.send(data)
+        },
+        onMessage (onData) {
+            const listener = (ev:{ data:T }) => onData(ev.data)
+            ws.addEventListener('message', listener)
+            return () => ws.removeEventListener('message', listener)
+        }
+    }, { ...json, ...opts })
+}
+
+/**
+ * Resolve when a connecting socket opens. Reject if it closes first.
+ */
+function whenOpen (ws:WebSocketLike):Promise<void> {
+    return new Promise((resolve, reject) => {
+        const done = () => {
+            ws.removeEventListener('open', onOpen)
+            ws.removeEventListener('close', onClose)
+        }
+        const onOpen = () => {
+            done()
+            resolve()
+        }
+        const onClose = () => {
+            done()
+            reject(new Error('The WebSocket closed before it opened'))
+        }
+        ws.addEventListener('open', onOpen)
+        ws.addEventListener('close', onClose)
+    })
+}

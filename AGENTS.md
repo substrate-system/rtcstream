@@ -98,6 +98,22 @@ import `node-datachannel`.
 - Shared test helpers (`roundTrip`, `closeBoth`, `tap`, `loopback`)
   belong in `test/helpers.ts`. Importing from another test file also
   registers that file's tests.
+## Cross-runtime test
+
+- `npm run test:cross` runs `test/cross/run.mjs`: a `ws` relay on a
+  random port (each URL path is its own room), the Node peer
+  (`test/cross/node-peer.ts`, a child process) and the browser side
+  (`test/cross/browser.ts`, through tapout). Esbuild's `define`
+  injects the relay URL as `RELAY_URL`. The runner prints the Node
+  peer's verdict as a TAP line after tapout finishes, and in `finally`
+  kills both children and closes the relay.
+- Browser tests in `test/cross/browser.ts` that use the relay must
+  pick their own room (`room(name)`). The `/peer` room belongs to the
+  Node peer.
+- Closing a connection between Chromium and node-datachannel errors
+  the Chromium channel ("User-Initiated Abort") instead of closing it
+  cleanly, so cross-runtime tests do not assert a clean `closed`.
+
 ## Lifecycle
 
 - `fromDataChannel` is a thin wrapper over the internal `wrap()`,
