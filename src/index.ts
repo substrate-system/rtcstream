@@ -28,12 +28,40 @@ export interface DataChannelStream {
 }
 
 /**
+ * Flow control for the streams made by `fromDataChannel`.
+ */
+export interface StreamOptions {
+    /**
+     * Bytes the writable queues before it reports backpressure. A send
+     * also waits while the channel's `bufferedAmount` plus the message
+     * would exceed this. Default 1 MiB.
+     */
+    highWaterMark?:number;
+    /**
+     * The channel's `bufferedAmountLowThreshold`. A waiting send resumes
+     * when the buffered amount falls to this. Default 256 KiB.
+     */
+    bufferedAmountLowThreshold?:number;
+}
+
+const DEFAULT_HIGH_WATER_MARK = 1024 * 1024
+const DEFAULT_LOW_THRESHOLD = 256 * 1024
+
+/**
  * Wrap an existing `RTCDataChannel` as a readable and a writable stream.
  * Returns right away. If the channel is still connecting, the streams
  * wait for it to open.
  */
-export function fromDataChannel (dc:RTCDataChannel):DataChannelStream {
+export function fromDataChannel (
+    dc:RTCDataChannel,
+    opts:StreamOptions = {}
+):DataChannelStream {
+    const {
+        highWaterMark = DEFAULT_HIGH_WATER_MARK,
+        bufferedAmountLowThreshold = DEFAULT_LOW_THRESHOLD
+    } = opts
     dc.binaryType = 'arraybuffer'
+    dc.bufferedAmountLowThreshold = bufferedAmountLowThreshold
 
     const closed = new Promise<void>((resolve, reject) => {
         dc.addEventListener('close', () => resolve(), { once:true })
@@ -74,13 +102,15 @@ export function fromDataChannel (dc:RTCDataChannel):DataChannelStream {
     const writable = new WritableStream<Outgoing>({
         async write (chunk) {
             await opened(dc)
-            send(dc, await toSendable(chunk))
+            const data = await toSendable(chunk)
+            await drained(dc, byteLength(data), highWaterMark)
+            send(dc, data)
         },
 
         abort () {
             dc.close()
         }
-    })
+    }, { highWaterMark, size:byteLength })
 
     return {
         readable,
@@ -120,6 +150,73 @@ function opened (dc:RTCDataChannel):Promise<void> {
         dc.addEventListener('open', onOpen, { once:true })
         dc.addEventListener('close', onClose, { once:true })
     })
+}
+
+/**
+ * Resolve once the channel has room for `size` more bytes without its
+ * buffered amount going over `highWaterMark`. Waits for
+ * `bufferedamountlow`, and rejects if the channel closes or errors
+ * first. A message larger than the high-water mark goes out once the
+ * buffer is low, so it cannot wait forever.
+ */
+function drained (
+    dc:RTCDataChannel,
+    size:number,
+    highWaterMark:number
+):Promise<void> {
+    const buffered = dc.bufferedAmount
+    if (buffered <= dc.bufferedAmountLowThreshold ||
+        buffered + size <= highWaterMark) {
+        return Promise.resolve()
+    }
+
+    return new Promise((resolve, reject) => {
+        const done = () => {
+            dc.removeEventListener('bufferedamountlow', onLow)
+            dc.removeEventListener('close', onClose)
+            dc.removeEventListener('error', onClose)
+        }
+        const onLow = () => {
+            done()
+            resolve()
+        }
+        const onClose = () => {
+            done()
+            reject(new DOMException(
+                'The data channel closed while a send was waiting',
+                'InvalidStateError'
+            ))
+        }
+        dc.addEventListener('bufferedamountlow', onLow)
+        dc.addEventListener('close', onClose)
+        dc.addEventListener('error', onClose)
+    })
+}
+
+/**
+ * The number of bytes a chunk takes on the wire. Strings count as
+ * UTF-8.
+ */
+function byteLength (chunk:Outgoing):number {
+    if (typeof chunk === 'string') return utf8Length(chunk)
+    if (chunk instanceof Blob) return chunk.size
+    return chunk.byteLength
+}
+
+function utf8Length (str:string):number {
+    let n = 0
+    for (let i = 0; i < str.length; i++) {
+        const code = str.charCodeAt(i)
+        if (code < 0x80) n += 1
+        else if (code < 0x800) n += 2
+        else if (code >= 0xd800 && code < 0xdc00 &&
+            (str.charCodeAt(i + 1) & 0xfc00) === 0xdc00) {
+            // a surrogate pair is one 4-byte code point
+            n += 4
+            i++
+        } else n += 3
+    }
+    return n
 }
 
 /**
