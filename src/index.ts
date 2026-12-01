@@ -212,11 +212,12 @@ function drained (
     size:number,
     highWaterMark:number
 ):Promise<void> {
-    const buffered = dc.bufferedAmount
-    if (buffered <= dc.bufferedAmountLowThreshold ||
-        buffered + size <= highWaterMark) {
-        return Promise.resolve()
+    const hasRoom = () => {
+        const buffered = dc.bufferedAmount
+        return buffered <= dc.bufferedAmountLowThreshold ||
+            buffered + size <= highWaterMark
     }
+    if (hasRoom()) return Promise.resolve()
 
     return new Promise((resolve, reject) => {
         const done = () => {
@@ -225,6 +226,9 @@ function drained (
             dc.removeEventListener('error', onClose)
         }
         const onLow = () => {
+            // Some implementations deliver the event late, after the
+            // buffer has filled again, so check before sending.
+            if (!hasRoom()) return
             done()
             resolve()
         }
@@ -299,7 +303,8 @@ export interface ChannelOptions {
     protocol?:string;
 }
 
-export interface ConnectOptions {
+export interface ConnectOptions
+    extends Omit<StreamOptions, 'maxMessageSize'> {
     /**
      * The signaling transport for one remote peer.
      */
@@ -397,7 +402,6 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
         negotiated:true,
         id
     })
-    const stream = fromDataChannel(dc)
     if (!polite) negotiate(true)
 
     const addCandidate = (init:RTCIceCandidateInit) => {
@@ -467,6 +471,14 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
             dc.close()
             release()
         })
+    })
+
+    // Made after open, because `pc.sctp` is null until the transport is
+    // up. Messages arrive in later tasks, so none are missed.
+    const stream = fromDataChannel(dc, {
+        highWaterMark:opts.highWaterMark,
+        bufferedAmountLowThreshold:opts.bufferedAmountLowThreshold,
+        maxMessageSize:pc.sctp?.maxMessageSize
     })
 
     return {

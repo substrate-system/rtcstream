@@ -1,6 +1,7 @@
 import { test } from '@substrate-system/tapzero'
 import { fromDataChannel, type Outgoing } from '../src/index.js'
-import { channelPair } from './helpers.js'
+import { connect } from '#rtc'
+import { channelPair, signalingPair } from './helpers.js'
 
 const KiB = 1024
 const MiB = 1024 * KiB
@@ -141,3 +142,31 @@ test('a write over maxMessageSize rejects and the writable lives on',
         t.equal(pair.a.readyState, 'open', 'the channel should stay open')
         pair.destroy()
     })
+
+test('connect(): a write over sctp.maxMessageSize rejects', async t => {
+    const [sa, sb] = signalingPair()
+    const [a, b] = await Promise.all([
+        connect({ signaling:sa, polite:true }),
+        connect({ signaling:sb, polite:false })
+    ])
+    const limit = a.pc.sctp?.maxMessageSize
+    t.ok(limit && limit > 0 && Number.isFinite(limit),
+        'the peer connection should report a finite max message size')
+
+    const writer = a.writable.getWriter()
+    const reader = b.readable.getReader()
+    try {
+        await writer.write(new Uint8Array(limit! + 1))
+        t.fail('should reject')
+    } catch (err) {
+        t.ok(err instanceof Error, 'should reject with an Error')
+    }
+
+    await writer.write('still open')
+    t.equal((await reader.read()).value, 'still open',
+        'a later write should arrive')
+    t.equal(a.channel.readyState, 'open', 'the channel should stay open')
+    a.close()
+    b.close()
+    await Promise.all([a.closed, b.closed])
+})
