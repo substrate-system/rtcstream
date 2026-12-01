@@ -1,6 +1,7 @@
 import { test } from '@substrate-system/tapzero'
+import { connect } from '#rtc'
 import { fromDataChannel } from '../src/index.js'
-import { channelPair } from './helpers.js'
+import { channelPair, signalingPair } from './helpers.js'
 
 const KiB = 1024
 const MiB = 1024 * KiB
@@ -98,3 +99,33 @@ test('after a remote close the readable ends and writes reject',
         }
         pair.destroy()
     })
+
+test('closing a connect() channel closes its peer connection', async t => {
+    const [sa, sb] = signalingPair()
+    const [a, b] = await Promise.all([
+        connect({ signaling:sa, polite:true }),
+        connect({ signaling:sb, polite:false })
+    ])
+
+    a.close()
+    await Promise.all([a.closed, b.closed])
+    t.equal(a.pc.connectionState, 'closed',
+        'the closing peer connection should be closed')
+    t.equal(b.pc.connectionState, 'closed',
+        'the remote peer connection should be closed')
+})
+
+test('fromDataChannel leaves its peer connection open', async t => {
+    const pair = channelPair()
+    await pair.open
+    const a = fromDataChannel(pair.a)
+    fromDataChannel(pair.b)
+
+    a.close()
+    await a.closed
+    t.notEqual(pair.pcA.connectionState, 'closed',
+        'the peer connection should not be closed')
+    t.notEqual(pair.pcB.connectionState, 'closed',
+        'the remote peer connection should not be closed')
+    pair.destroy()
+})
