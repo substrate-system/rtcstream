@@ -196,3 +196,41 @@ test('maxQueued: a peer that never reads errors and closes', async t => {
         t.ok(err instanceof Error, 'the readable should be errored')
     }
 })
+
+test('a send waiting on backpressure rejects when the channel closes',
+    async t => {
+        const pair = channelPair()
+        await pair.open
+        const size = 16 * KiB
+        const a = fromDataChannel(pair.a, {
+            highWaterMark:64 * KiB,
+            bufferedAmountLowThreshold:16 * KiB
+        })
+        const writer = a.writable.getWriter()
+
+        // Queue far more than the channel may buffer. Once a write
+        // leaves more than the threshold buffered, the next send has to
+        // wait, and the remote peer goes away so the buffer never drains.
+        let full:() => void
+        const filled = new Promise<void>(resolve => { full = resolve })
+        const writes:Promise<void>[] = []
+        for (let i = 0; i < 512; i++) {
+            writes.push(writer.write(new Uint8Array(size)).then(() => {
+                if (pair.a.bufferedAmount > 16 * KiB) full()
+            }))
+        }
+        writes.forEach(w => w.catch(() => {}))
+
+        await filled
+        pair.pcB.close()
+
+        try {
+            await writes[writes.length - 1]
+            t.fail('the last write should not resolve')
+        } catch (err) {
+            t.ok(err instanceof Error, 'the waiting write should reject')
+        }
+        await a.closed.catch(() => {})
+        t.ok(true, 'closed should settle')
+        pair.destroy()
+    })
