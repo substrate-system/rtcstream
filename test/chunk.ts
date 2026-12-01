@@ -39,6 +39,12 @@ test('chunk: no output piece is larger than size', async t => {
     t.ok(ok, `${RUNS} random runs should emit no piece larger than size`)
 })
 
+test('chunk: a string passes through as the same string', async t => {
+    const text = 'a string much longer than the chunk size'
+    const output = await run(chunk(4), [text])
+    t.deepEqual(output, [text], 'should emit the one string unchanged')
+})
+
 /**
  * Pipe `input` through `ts` and collect what comes out.
  */
