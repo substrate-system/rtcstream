@@ -299,6 +299,55 @@ test('aborting after open closes the connection', async t => {
     await b.closed
 })
 
+test('after close, the signaling streams are unlocked and open',
+    async t => {
+        const [sa, sb] = signalingPair()
+        const [a, b] = await Promise.all([
+            connect({ signaling:sa, polite:true }),
+            connect({ signaling:sb, polite:false })
+        ])
+        a.close()
+        await Promise.all([a.closed, b.closed])
+
+        t.equal(sa.readable.locked, false, 'readable a should be unlocked')
+        t.equal(sa.writable.locked, false, 'writable a should be unlocked')
+        t.equal(sb.readable.locked, false, 'readable b should be unlocked')
+        t.equal(sb.writable.locked, false, 'writable b should be unlocked')
+
+        // Fresh locks still carry messages, so nothing was closed.
+        const writer = sa.writable.getWriter()
+        const reader = sb.readable.getReader()
+        const msg = { type:'hello' as const, nonce:42 }
+        await writer.write(msg)
+        let got = await reader.read()
+        // skip anything left over from the connection
+        while (!got.done && got.value.type !== 'hello') {
+            got = await reader.read()
+        }
+        t.deepEqual(got.value, msg, 'a message should still get through')
+        writer.releaseLock()
+        reader.releaseLock()
+    })
+
+test('after an abort, the signaling streams are unlocked', async t => {
+    const [sa] = signalingPair()
+    const controller = new AbortController()
+    const connecting = connect({
+        signaling:sa,
+        polite:false,
+        signal:controller.signal
+    })
+    controller.abort(new Stop())
+    await connecting.catch(() => {})
+
+    t.equal(sa.readable.locked, false, 'the readable should be unlocked')
+    t.equal(sa.writable.locked, false, 'the writable should be unlocked')
+    const writer = sa.writable.getWriter()
+    await writer.write({ type:'candidate', candidate:null })
+    t.ok(true, 'a fresh writer should still write')
+    writer.releaseLock()
+})
+
 async function rejects (
     t:{ ok:(value:unknown, msg?:string) => void },
     promise:Promise<unknown>,
