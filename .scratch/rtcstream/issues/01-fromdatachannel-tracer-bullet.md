@@ -44,20 +44,20 @@ top-level `src/*.ts` files without bundling, and each one becomes a
 package subpath, so internal modules must also live at the top level of
 `src/`.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] A string written on one end is read as an identical `string` on
       the other end, in both browser and Node suites.
-- [ ] Binary written as `ArrayBuffer`, `Uint8Array` (or another
+- [x] Binary written as `ArrayBuffer`, `Uint8Array` (or another
       `ArrayBufferView`) and `Blob` is read as a `Uint8Array` with the
       same bytes on the other end.
-- [ ] N separate writes arrive as exactly N reads with the same
+- [x] N separate writes arrive as exactly N reads with the same
       boundaries and order.
-- [ ] Wrapping a channel that is still `connecting` returns the result
+- [x] Wrapping a channel that is still `connecting` returns the result
       object synchronously, and writes made before `open` are delivered
       after it opens.
-- [ ] The result's `channel` is the `RTCDataChannel` that was passed in.
-- [ ] Calling `close()` on one end resolves `closed` on that end and
+- [x] The result's `channel` is the `RTCDataChannel` that was passed in.
+- [x] Calling `close()` on one end resolves `closed` on that end and
       ends the remote readable normally.
 - [x] `npm test` runs the suite in a browser through tapout and in Node,
       and fails if either fails.
