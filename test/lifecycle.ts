@@ -59,3 +59,18 @@ test('writable.abort() closes the channel on both ends', async t => {
     t.ok(true, 'local closed should settle')
     pair.destroy()
 })
+
+test('readable.cancel() closes the channel', async t => {
+    const pair = channelPair()
+    await pair.open
+    const a = fromDataChannel(pair.a)
+    const b = fromDataChannel(pair.b)
+    const reader = b.readable.getReader()
+
+    await a.readable.cancel(new Error('not interested'))
+    const end = await reader.read()
+    t.equal(end.done, true, 'the remote readable should end')
+    await a.closed
+    t.equal(pair.a.readyState, 'closed', 'the local channel should close')
+    pair.destroy()
+})

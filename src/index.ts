@@ -86,9 +86,10 @@ export function fromDataChannel (
     // rejection
     closed.catch(() => {})
 
+    // true once the readable has ended, errored or been cancelled
+    let done = false
     const readable = new ReadableStream<Incoming>({
         start (controller) {
-            let done = false
             dc.addEventListener('message', ev => {
                 if (done) return
                 const data = ev.data
@@ -115,6 +116,7 @@ export function fromDataChannel (
         },
 
         cancel () {
+            done = true
             dc.close()
         }
     }, maxQueued === undefined ?
