@@ -547,3 +547,38 @@ Effort: medium. Agent exit: 0. Subagents: 0. Cost: $1.70. Checked items: "The re
   cross 7 + node peer verdict).
 
 ---
+<!-- redeye:entry ticket=rtcstream:10 attempt=1 outcome=done -->
+## 2026-11-30 23:09 -- rtcstream/10 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $1.16. Checked items: "Every public export (`fromDataChannel`, `connect`, the `/signaling` adapters and `pair`, `chunk`, the `/node` entry) is documented with a working usage example.", "Code examples in the README match the shipped signatures (checked by review against `src/`).", "The README states that a demo room holds two tabs and links to the GitHub Pages demo.", "No template placeholder text or names remain in the README or `package.json`.".
+
+### Agent notes
+# Ticket 10 notes
+
+## Decision: no tests
+Docs and metadata only. The ticket says not to write tests, and every
+item is checked by review. Skipped test-first.
+
+## What changed
+- README.md: full rewrite. Install, example, modules table, API
+  (connect + ConnectOptions/ChannelOptions, fromDataChannel +
+  StreamOptions, connection shape, message/flow/lifecycle semantics),
+  signaling (protocol, transport requirements, every adapter + pair,
+  AdapterOptions), util chunk, Node (/node entry, werift injection),
+  demo (GitHub Pages link, "a room holds two tabs"), develop.
+  Badges point at substrate-system/rtcstream. Template CSS and
+  pre-built JS sections removed (no CSS; not relevant).
+- package.json: keywords, repository, homepage, bugs. Name and
+  description were already right.
+- AGENTS.md: README section (keep in sync, how to type-check examples).
+
+## Verification
+- README examples pasted into a scratch .ts importing ../src/*.js and
+  type-checked with tsc --strict: no errors. Scratch file deleted.
+- Caught and removed one wrong filter example (filter runs after decode).
+- grep for template placeholders (package-name, @namespace, etc.): none.
+- Left .github/template/dependabot-merge.yml and _public/_headers: they
+  are org/CI config, not placeholders.
+- npm run lint clean; npm test green (node 163, chromium 163, cross 7).
+
+---
