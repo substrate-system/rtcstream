@@ -14,7 +14,10 @@ Started: 2026-12-01T05:30:16.489Z
   branch: rtcstream--rtcstream-03-automatic-role-selection-and-glare
   exit: 0
   completed: 2026-12-01T06:34:17.862Z
-- [ ] 04-flow-control.md
+- [x] 04-flow-control.md
+  branch: rtcstream--rtcstream-04-flow-control
+  exit: 0
+  completed: 2026-12-01T06:35:56.688Z
 - [ ] 05-close-abort-error-lifecycle.md
 - [x] 06-chunk-util.md
   branch: rtcstream--rtcstream-06-chunk-util
