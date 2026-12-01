@@ -176,7 +176,7 @@ export async function roundTrip (
     }
 }
 
-async function closeBoth (a:Connection, b:Connection):Promise<void> {
+export async function closeBoth (a:Connection, b:Connection):Promise<void> {
     a.close()
     b.close()
     await Promise.all([a.closed, b.closed])

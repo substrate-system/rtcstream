@@ -95,10 +95,14 @@ function opened (dc:RTCDataChannel):Promise<void> {
  */
 export function signalingPair ():[Signaling, Signaling] {
     const [a, b] = pair()
-    return [withLoopback(a), withLoopback(b)]
+    return [loopback(a), loopback(b)]
 }
 
-function withLoopback (s:Signaling):Signaling {
+/**
+ * Wrap a signaling pair so each mDNS `.local` host candidate it reads
+ * is also delivered as a `127.0.0.1` copy.
+ */
+export function loopback (s:Signaling):Signaling {
     const readable = s.readable.pipeThrough(
         new TransformStream<SignalMessage, SignalMessage>({
             transform (msg, controller) {
