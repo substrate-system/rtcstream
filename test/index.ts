@@ -114,6 +114,27 @@ test('wrapping a connecting channel', async t => {
     pair.destroy()
 })
 
+test('close() resolves closed and ends the remote readable', async t => {
+    const pair = channelPair()
+    await pair.open
+    const a = fromDataChannel(pair.a)
+    const b = fromDataChannel(pair.b)
+    const reader = b.readable.getReader()
+
+    await a.writable.getWriter().write('last')
+    t.equal((await reader.read()).value, 'last', 'message before close')
+
+    a.close()
+    await a.closed
+    t.ok(true, 'closed resolves on the closing end')
+
+    const end = await reader.read()
+    t.equal(end.done, true, 'remote readable ends normally')
+    await b.closed
+    t.ok(true, 'closed resolves on the remote end')
+    pair.destroy()
+})
+
 test('all done', () => {
     finish()
 })
