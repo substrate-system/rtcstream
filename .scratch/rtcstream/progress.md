@@ -34,5 +34,8 @@ Started: 2026-12-01T05:30:16.489Z
   branch: rtcstream--rtcstream-08-fromwebsocket-cross-runtime
   exit: 0
   completed: 2026-12-01T07:05:53.021Z
-- [ ] 09-two-tab-demo.md
+- [x] 09-two-tab-demo.md
+  branch: rtcstream--rtcstream-09-two-tab-demo
+  exit: 0
+  completed: 2026-12-01T07:05:54.716Z
 - [ ] 10-readme-and-metadata.md
