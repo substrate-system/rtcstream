@@ -1,5 +1,5 @@
 import { test } from '@substrate-system/tapzero'
-import { fromDataChannel } from '../src/index.js'
+import { fromDataChannel, type Outgoing } from '../src/index.js'
 import { channelPair } from './helpers.js'
 
 const KiB = 1024
@@ -104,3 +104,40 @@ test('writes wait for buffered data to drain', async t => {
     t.equal(await received, -1, 'should read every byte in order')
     pair.destroy()
 })
+
+test('a write over maxMessageSize rejects and the writable lives on',
+    async t => {
+        const pair = channelPair()
+        await pair.open
+        const a = fromDataChannel(pair.a, { maxMessageSize:1024 })
+        const b = fromDataChannel(pair.b)
+        const writer = a.writable.getWriter()
+        const reader = b.readable.getReader()
+
+        const cases:[string, Outgoing][] = [
+            ['bytes', new Uint8Array(1025)],
+            ['string', 'x'.repeat(1025)],
+            // 342 three-byte characters are 1026 bytes
+            ['multi-byte string', '€'.repeat(342)],
+            ['Blob', new Blob([new Uint8Array(2048)])],
+        ]
+        for (const [name, chunk] of cases) {
+            try {
+                await writer.write(chunk)
+                t.fail(`an oversized ${name} should reject`)
+            } catch (err) {
+                t.ok(err instanceof Error,
+                    `an oversized ${name} should reject with an Error`)
+            }
+        }
+
+        await writer.write(new Uint8Array(1024))
+        await writer.write('small')
+        const first = await reader.read()
+        t.equal((first.value as Uint8Array).byteLength, 1024,
+            'a write at the limit should arrive')
+        t.equal((await reader.read()).value, 'small',
+            'a later small write should arrive')
+        t.equal(pair.a.readyState, 'open', 'the channel should stay open')
+        pair.destroy()
+    })

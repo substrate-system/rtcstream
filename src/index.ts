@@ -42,6 +42,12 @@ export interface StreamOptions {
      * when the buffered amount falls to this. Default 256 KiB.
      */
     bufferedAmountLowThreshold?:number;
+    /**
+     * The largest message, in bytes, a write may carry. A larger write
+     * rejects and the channel stays open. When unset, nothing is
+     * checked and errors from `send()` propagate.
+     */
+    maxMessageSize?:number;
 }
 
 const DEFAULT_HIGH_WATER_MARK = 1024 * 1024
@@ -58,7 +64,8 @@ export function fromDataChannel (
 ):DataChannelStream {
     const {
         highWaterMark = DEFAULT_HIGH_WATER_MARK,
-        bufferedAmountLowThreshold = DEFAULT_LOW_THRESHOLD
+        bufferedAmountLowThreshold = DEFAULT_LOW_THRESHOLD,
+        maxMessageSize
     } = opts
     dc.binaryType = 'arraybuffer'
     dc.bufferedAmountLowThreshold = bufferedAmountLowThreshold
@@ -102,6 +109,9 @@ export function fromDataChannel (
     const writable = new WritableStream<Outgoing>({
         async write (chunk) {
             await opened(dc)
+            // pipeTo() skips the writer check below, so check here too
+            const tooBig = oversized(chunk, maxMessageSize)
+            if (tooBig) throw tooBig
             const data = await toSendable(chunk)
             await drained(dc, byteLength(data), highWaterMark)
             send(dc, data)
@@ -111,6 +121,10 @@ export function fromDataChannel (
             dc.close()
         }
     }, { highWaterMark, size:byteLength })
+
+    if (maxMessageSize !== undefined) {
+        rejectOversized(writable, maxMessageSize)
+    }
 
     return {
         readable,
@@ -150,6 +164,40 @@ function opened (dc:RTCDataChannel):Promise<void> {
         dc.addEventListener('open', onOpen, { once:true })
         dc.addEventListener('close', onClose, { once:true })
     })
+}
+
+/**
+ * Make writers from `writable` reject an oversized chunk before it is
+ * queued. A rejection from the sink would error the whole stream, and
+ * an oversized write should fail on its own.
+ */
+function rejectOversized (
+    writable:WritableStream<Outgoing>,
+    limit:number
+):void {
+    const getWriter = writable.getWriter.bind(writable)
+    writable.getWriter = () => {
+        const writer = getWriter()
+        const write = writer.write.bind(writer)
+        writer.write = (chunk?:Outgoing) => {
+            const err = chunk === undefined ?
+                null :
+                oversized(chunk, limit)
+            return err ? Promise.reject(err) : write(chunk)
+        }
+        return writer
+    }
+}
+
+/**
+ * An error if `chunk` is larger than `limit` bytes, otherwise null.
+ */
+function oversized (chunk:Outgoing, limit?:number):RangeError|null {
+    if (limit === undefined) return null
+    const size = byteLength(chunk)
+    if (size <= limit) return null
+    return new RangeError(`The message is ${size} bytes, ` +
+        `more than the maximum message size of ${limit} bytes`)
 }
 
 /**
