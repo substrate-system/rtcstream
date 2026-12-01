@@ -132,6 +132,12 @@ export function fromDataChannel (
             send(dc, data)
         },
 
+        async close () {
+            await opened(dc)
+            await flushed(dc)
+            dc.close()
+        },
+
         abort () {
             dc.close()
         }
@@ -251,6 +257,41 @@ function drained (
             done()
             reject(new DOMException(
                 'The data channel closed while a send was waiting',
+                'InvalidStateError'
+            ))
+        }
+        dc.addEventListener('bufferedamountlow', onLow)
+        dc.addEventListener('close', onClose)
+        dc.addEventListener('error', onClose)
+    })
+}
+
+/**
+ * Resolve once the channel's buffered amount is 0. Rejects if the
+ * channel closes or errors first.
+ */
+function flushed (dc:RTCDataChannel):Promise<void> {
+    if (dc.bufferedAmount === 0) return Promise.resolve()
+
+    // `bufferedamountlow` fires on crossing down to the threshold, so a
+    // threshold of 0 fires once the buffer is empty.
+    dc.bufferedAmountLowThreshold = 0
+    return new Promise((resolve, reject) => {
+        const done = () => {
+            dc.removeEventListener('bufferedamountlow', onLow)
+            dc.removeEventListener('close', onClose)
+            dc.removeEventListener('error', onClose)
+        }
+        const onLow = () => {
+            // the event can arrive late, so check the amount
+            if (dc.bufferedAmount !== 0) return
+            done()
+            resolve()
+        }
+        const onClose = () => {
+            done()
+            reject(new DOMException(
+                'The data channel closed before its buffer drained',
                 'InvalidStateError'
             ))
         }

@@ -1,0 +1,46 @@
+import { test } from '@substrate-system/tapzero'
+import { fromDataChannel } from '../src/index.js'
+import { channelPair } from './helpers.js'
+
+const KiB = 1024
+const MiB = 1024 * KiB
+
+test('writable.close() delivers a final burst before the remote ends',
+    async t => {
+        const pair = channelPair()
+        await pair.open
+        // A high-water mark this large lets the whole burst sit in the
+        // channel's buffer when close() is called.
+        const a = fromDataChannel(pair.a, { highWaterMark:8 * MiB })
+        const b = fromDataChannel(pair.b)
+        const writer = a.writable.getWriter()
+        const reader = b.readable.getReader()
+
+        const size = 16 * KiB
+        const count = 256
+        for (let i = 0; i < count; i++) {
+            const msg = new Uint8Array(size)
+            msg.fill(i % 256)
+            writer.write(msg).catch(() => {})
+        }
+        const closing = writer.close()
+
+        let got = 0
+        let intact = true
+        while (true) {
+            const { done, value } = await reader.read()
+            if (done) break
+            const bytes = value as Uint8Array
+            if (bytes.byteLength !== size || bytes[0] !== got % 256 ||
+                bytes[size - 1] !== got % 256) intact = false
+            got++
+        }
+
+        t.equal(got, count, 'should read every message before the end')
+        t.ok(intact, 'messages should arrive intact and in order')
+        await closing
+        t.ok(true, 'writer.close() should resolve')
+        await a.closed
+        t.equal(pair.a.readyState, 'closed', 'the channel should be closed')
+        pair.destroy()
+    })
