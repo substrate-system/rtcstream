@@ -20,7 +20,7 @@ const NodeRTCPeerConnection =
  */
 export function connect (opts:ConnectOptions):Promise<Connection> {
     return connectWith({
-        RTCPeerConnection:NodeRTCPeerConnection,
-        ...opts
+        ...opts,
+        RTCPeerConnection:opts.RTCPeerConnection ?? NodeRTCPeerConnection
     })
 }

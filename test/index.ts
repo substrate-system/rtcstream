@@ -5,7 +5,12 @@ import {
     connect as mainConnect,
     type Outgoing
 } from '../src/index.js'
-import { channelPair, signalingPair } from './helpers.js'
+import {
+    channelPair,
+    signalingPair,
+    roundTrip,
+    closeBoth
+} from './helpers.js'
 import './chunk.js'
 import './flow.js'
 import './roles.js'
@@ -234,6 +239,25 @@ test('connect() without any RTCPeerConnection throws an Error', async t => {
         g.RTCPeerConnection = saved
     }
 })
+
+test('an explicit undefined RTCPeerConnection keeps the default',
+    async t => {
+        const [sa, sb] = signalingPair()
+        const [a, b] = await Promise.all([
+            connect({
+                signaling:sa,
+                polite:true,
+                RTCPeerConnection:undefined
+            }),
+            connect({
+                signaling:sb,
+                polite:false,
+                RTCPeerConnection:undefined
+            })
+        ])
+        t.ok(await roundTrip(a, b), 'should carry data both ways')
+        await closeBoth(a, b)
+    })
 
 test('custom channel label and id are used on both peers', async t => {
     const [sa, sb] = signalingPair()
