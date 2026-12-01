@@ -24,12 +24,12 @@ present).
 
 **Status:** ready-for-agent
 
-- [ ] Opening the demo in two tabs with the same hash connects them,
+- [x] Opening the demo in two tabs with the same hash connects them,
       with no `polite` configured.
-- [ ] A chat message typed in one tab appears in the other.
-- [ ] A file picked in one tab arrives in the other as a download link
+- [x] A chat message typed in one tab appears in the other.
+- [x] A file picked in one tab arrives in the other as a download link
       whose bytes match the original (verify with a multi-megabyte
       file).
-- [ ] Tabs with different hashes do not connect to each other.
-- [ ] `npm run build-example` produces a build whose asset URLs are
+- [x] Tabs with different hashes do not connect to each other.
+- [x] `npm run build-example` produces a build whose asset URLs are
       rooted at the repo-name base path.

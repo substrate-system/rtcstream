@@ -30,5 +30,5 @@ devDependency, new script wired into `npm test`).
       delivers the message once it opens.
 - [ ] Custom `encode`/`decode` and `filter` options are honored by
       `fromWebSocket`.
-- [ ] The relay process and the Node peer exit when the run ends; no
+- [x] The relay process and the Node peer exit when the run ends; no
       process is left running.
