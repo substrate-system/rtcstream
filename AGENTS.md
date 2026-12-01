@@ -82,3 +82,25 @@ import `node-datachannel`.
 - A broken signaling protocol that ping-pongs through `pair()` runs on
   microtasks only, so it starves the event loop and the Node watchdog
   never fires. Run such experiments under `timeout`.
+
+## Lifecycle
+
+- `fromDataChannel` is a thin wrapper over the internal `wrap()`,
+  which also returns `fail(err)`: it rejects `closed` and errors the
+  writable. The readable errors through `closed`. `connect()` calls
+  `fail()` when `pc.connectionState` becomes `'failed'` after open.
+- Guard every readable controller call with the shared `done` flag.
+  `cancel()` sets it, because the channel's later `close` event would
+  otherwise call `controller.close()` on a cancelled stream, and Node
+  throws on that.
+- Chromium and node-datachannel both send buffered data after
+  `dc.close()`, so a test cannot tell a flushing `writable.close()`
+  from a plain close. It flushes anyway because the spec says so.
+- To simulate a failed peer connection in a test, shadow
+  `connectionState` on the instance with a getter and dispatch
+  `connectionstatechange`. Real ICE failure takes about 30 s, and
+  closing the remote peer connection gives a clean close. To simulate
+  a channel error, dispatch `new Event('error')` on the channel.
+- `connect({signal})` keeps one `abort` listener whose action
+  (`onAbort`) changes per phase: tie-break, waiting for open, open.
+  `unlock()` removes it along with the signaling locks.
