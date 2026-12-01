@@ -147,3 +147,122 @@ Effort: medium. Agent exit: 0. Subagents: 0. Cost: $2.65. Checked items: "Bundli
   then only the impolite peer offers initially.
 
 ---
+<!-- redeye:entry ticket=rtcstream:3 attempt=1 outcome=done -->
+## 2026-11-30 22:28 -- rtcstream/03 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $1.37. Checked items: "Glare: both peers start `connect()` in the same tick and both resolve, with `polite` omitted and with explicit opposite roles.", "With an explicit `polite` on both sides, no `hello` message is written to signaling (observed by wrapping the signaling writable in the test).", "Late join: a signaling wrapper drops the first `hello` written by one peer, and both `connect()` calls still resolve and round-trip data. Run it once dropping each peer's first `hello`.", "Bounded exchange: with distinct nonces, each peer writes at most two `hello` messages, in both the simultaneous and late-join cases (observed by wrapping each signaling writable).", "A `hello` injected into a peer's signaling readable after the connection is open gets no `hello` written in reply, and the connection stays open and keeps round-tripping data.".
+
+### Agent notes
+# Ticket 03 notes
+
+## Item 1 (polite omitted, pair(), round-trip)
+- connect(): `polite` optional. chooseRole() in src/index.ts runs the
+  ADR-004 tie-break over the signaling reader BEFORE the pc is created,
+  so the reply hello is always written before any candidate/description
+  (node-datachannel gathers right after createDataChannel).
+  Non-hello messages read during the tie-break are buffered (`early`)
+  and replayed into the negotiation loop.
+- Signaling ending during the tie-break rejects connect() and releases
+  the locks.
+- Nonce: crypto.getRandomValues Uint32; lower nonce is polite.
+- test/roles.ts (imported from test/index.ts), helpers `tap()` and
+  `hellos()` in test/helpers.ts: watch/rewrite/drop writes, inject reads.
+- Red: Node suite timed out before the change.
+
+## Item 2 (exactly one polite)
+- Read as: covered by the simultaneous-start test in item 1 (and the
+  glare test). Both peers start in the same tick and connect, which
+  needs one polite and one impolite. No assertion on role state.
+
+## Item 3 (equal-nonce tie)
+- Test rewrites each side's first hello to carry the OTHER side's
+  nonce (swap). Rewriting both to an arbitrary constant would not make
+  either peer see its own nonce, so would not exercise the tie path.
+  Asserts each side's second hello is plain (re-roll) + round-trip.
+- Mutation check: disabling the re-roll branch -> Node suite stalls.
+
+## Items 4-8 (glare, explicit polite, late join, bounded, hello after open)
+- All in test/roles.ts. Implementation from item 1 already satisfied
+  them; each was checked red by a targeted mutation of src/index.ts:
+  - always run tie-break -> "writes no hello" fails
+  - never send the ack reply -> late join stalls (suite timeout)
+  - extra hello per settle -> "at most two hellos" fails
+  - reply to an unacked hello after settle -> "no hello in reply" fails
+- Glare test: both connect() calls started before any await, once with
+  polite omitted, once with explicit false/true. Not separately
+  mutation-checked (it guards existing perfect negotiation).
+- GOTCHA: a mutation that makes BOTH peers answer every hello creates
+  an endless hello ping-pong through pair() that runs only on
+  microtasks, starving the event loop so the Node 60 s watchdog never
+  fires. Wrap such experiments in `timeout`.
+- Late-join wrapper drops the first hello *written* by one peer
+  (tap() in test/helpers.ts), run once per peer.
+
+---
+<!-- redeye:entry ticket=rtcstream:4 attempt=1 outcome=done -->
+## 2026-11-30 22:34 -- rtcstream/04 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $1.97. Checked items: "A burst of writes totalling several times `highWaterMark` (for example 8 MiB in 16 KiB messages) completes, and the receiver reads every byte in order (browser and Node suites).", "Through `connect()`, a write larger than `pc.sctp.maxMessageSize` rejects and the channel stays open.".
+
+### Agent notes
+# Ticket 04 notes
+
+## Item 1 (8 MiB burst arrives intact)
+- test/flow.ts (imported from test/index.ts above `all done`).
+- Passed green on first run in Node and Chromium with the existing sink:
+  no red phase was possible. Kept as a regression test.
+
+## Item 2 (backpressure observed)
+- fromDataChannel(dc, opts:StreamOptions): highWaterMark (1 MiB),
+  bufferedAmountLowThreshold (256 KiB). Writable uses a custom `size`
+  (byte length; strings counted as UTF-8, Blob.size) because
+  ByteLengthQueuingStrategy gives NaN for strings and would error.
+- Sink waits (drained()) when bufferedAmount > threshold AND
+  bufferedAmount + chunk > highWaterMark. The `> threshold` guard
+  matters: bufferedamountlow only fires on crossing down, so waiting
+  when already at/below threshold would hang.
+- Test asserts channel.bufferedAmount after each write settles stays
+  <= 1 MiB. Red before: 6.4 MiB in Node.
+
+## Item 3 (fromDataChannel maxMessageSize)
+- Any sink rejection errors a WritableStream, and so does a throwing
+  strategy `size()`. So the check lives on the writer: getWriter() is
+  overridden (own property on the writable) to return a writer whose
+  write() rejects oversized chunks with a RangeError before queueing.
+  The sink repeats the check as a backstop for pipeTo(), where erroring
+  the stream is fine.
+- Test covers bytes, ASCII string, multi-byte string (UTF-8 counting),
+  Blob; a write at the limit and a later small write still arrive.
+
+## Item 4 (connect() + sctp.maxMessageSize)
+- ConnectOptions extends Omit<StreamOptions,'maxMessageSize'>;
+  connect() now calls fromDataChannel AFTER the channel opens, because
+  pc.sctp is null before the transport is up. The open continuation is
+  a microtask, so no message task can slip in before the listener.
+- Flake found + fixed: node-datachannel delivers bufferedamountlow
+  late (native thread), sometimes after the buffer refilled, so the
+  sink overshot the high-water mark (~1 in 4 Node runs). drained() now
+  re-checks on each event and keeps waiting if still full. 8/8 Node,
+  3/3 Chromium after the fix.
+
+## Item 5 (maxQueued)
+- Readable gets CountQueuingStrategy({highWaterMark:maxQueued}) when
+  set; after each enqueue, desiredSize < 0 means more than maxQueued
+  unread -> controller.error(RangeError) and dc.close(). Messages
+  handed straight to a pending read never count.
+- `closed` still resolves (the channel closes cleanly); only the
+  readable errors. The spec only says "errors the readable and closes
+  the channel".
+- Tested through connect() so the pass-through is covered. Red: hang.
+
+## Item 6 (waiting sink rejects on close)
+- drained() already rejected on close/error (added in item 2), so the
+  test passed first run. Proved it is sensitive by commenting out the
+  close/error listeners: Node and Chromium both hang (watchdog /
+  tapout timeout). Restored.
+- Test closes the REMOTE pc (pcB) once bufferedAmount > threshold, so
+  the buffer can never drain and no bufferedamountlow arrives. A local
+  dc.close() would not prove anything: the buffer drains while
+  'closing', the wait resolves, and send() throws anyway.
+
+---
