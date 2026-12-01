@@ -180,3 +180,55 @@ test('late join over BroadcastChannel', async t => {
     bcA.close()
     bcB.close()
 })
+
+test('a message that arrives before the first read is queued', async t => {
+    const msg:SignalMessage = { type:'hello', nonce:42 }
+
+    // MessagePort
+    const mc = new MessageChannel()
+    const fromPort = fromMessagePort(mc.port2)
+    mc.port1.postMessage(msg)
+    await arrived(mc.port2)
+    t.deepEqual(
+        (await fromPort.readable.getReader().read()).value,
+        msg,
+        'MessagePort'
+    )
+    mc.port1.close()
+    mc.port2.close()
+
+    // BroadcastChannel
+    const name = 'rtcstream-early-' + Math.random()
+    const sender = new BroadcastChannel(name)
+    const bc = new BroadcastChannel(name)
+    const fromBc = fromBroadcastChannel(bc)
+    sender.postMessage(msg)
+    await arrived(bc)
+    t.deepEqual(
+        (await fromBc.readable.getReader().read()).value,
+        msg,
+        'BroadcastChannel'
+    )
+    sender.close()
+    bc.close()
+
+    // callbacks
+    const [ea, eb] = emitterPair()
+    const fromCb = fromCallbacks(eb)
+    ea.send(msg)
+    await new Promise<void>(resolve => queueMicrotask(resolve))
+    t.deepEqual(
+        (await fromCb.readable.getReader().read()).value,
+        msg,
+        'callbacks'
+    )
+})
+
+/**
+ * Resolve once a message has been dispatched on `target`.
+ */
+function arrived (target:MessagePort|BroadcastChannel):Promise<void> {
+    return new Promise(resolve => {
+        target.addEventListener('message', () => resolve(), { once:true })
+    })
+}
