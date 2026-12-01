@@ -48,6 +48,11 @@ export interface StreamOptions {
      * checked and errors from `send()` propagate.
      */
     maxMessageSize?:number;
+    /**
+     * The most unread messages the readable holds. One more errors the
+     * readable and closes the channel. Default: no limit.
+     */
+    maxQueued?:number;
 }
 
 const DEFAULT_HIGH_WATER_MARK = 1024 * 1024
@@ -65,7 +70,8 @@ export function fromDataChannel (
     const {
         highWaterMark = DEFAULT_HIGH_WATER_MARK,
         bufferedAmountLowThreshold = DEFAULT_LOW_THRESHOLD,
-        maxMessageSize
+        maxMessageSize,
+        maxQueued
     } = opts
     dc.binaryType = 'arraybuffer'
     dc.bufferedAmountLowThreshold = bufferedAmountLowThreshold
@@ -89,6 +95,13 @@ export function fromDataChannel (
                 controller.enqueue(typeof data === 'string' ?
                     data :
                     new Uint8Array(data as ArrayBuffer))
+                // desiredSize is maxQueued minus the unread messages
+                if (maxQueued !== undefined && controller.desiredSize! < 0) {
+                    done = true
+                    controller.error(new RangeError('More than ' +
+                        `${maxQueued} messages are waiting to be read`))
+                    dc.close()
+                }
             })
             closed.then(() => {
                 if (done) return
@@ -104,7 +117,9 @@ export function fromDataChannel (
         cancel () {
             dc.close()
         }
-    })
+    }, maxQueued === undefined ?
+        undefined :
+        new CountQueuingStrategy({ highWaterMark:maxQueued }))
 
     const writable = new WritableStream<Outgoing>({
         async write (chunk) {
@@ -478,6 +493,7 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
     const stream = fromDataChannel(dc, {
         highWaterMark:opts.highWaterMark,
         bufferedAmountLowThreshold:opts.bufferedAmountLowThreshold,
+        maxQueued:opts.maxQueued,
         maxMessageSize:pc.sctp?.maxMessageSize
     })
 

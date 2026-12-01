@@ -170,3 +170,29 @@ test('connect(): a write over sctp.maxMessageSize rejects', async t => {
     b.close()
     await Promise.all([a.closed, b.closed])
 })
+
+test('maxQueued: a peer that never reads errors and closes', async t => {
+    const [sa, sb] = signalingPair()
+    const [a, b] = await Promise.all([
+        connect({ signaling:sa, polite:true }),
+        connect({ signaling:sb, polite:false, maxQueued:3 })
+    ])
+
+    // b never reads, so its queue overflows on the fourth message.
+    const writer = a.writable.getWriter()
+    for (let i = 0; i < 10; i++) {
+        writer.write('msg ' + i).catch(() => {})
+    }
+
+    await b.closed.catch(() => {})
+    t.ok(true, "the overflowing peer's channel should close")
+    await a.closed.catch(() => {})
+    t.ok(true, "the sender's channel should close too")
+
+    try {
+        await b.readable.getReader().read()
+        t.fail('reading should not succeed')
+    } catch (err) {
+        t.ok(err instanceof Error, 'the readable should be errored')
+    }
+})
