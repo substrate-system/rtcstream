@@ -21,6 +21,12 @@ bundling), and each one becomes a package subpath. Internal modules
 must also live at the top level of `src/`. The main entry must never
 import `node-datachannel`.
 
+The CJS build (`scripts/build-cjs.mjs`) rewrites each relative
+`./x.js` import to the sibling `./x.cjs` (or `./x.min.cjs`) and keeps
+it external, so a CJS entry never requires an ESM file and every entry
+shares one copy of `index`. `npm run test:cjs` checks this against
+`dist` with `--no-experimental-require-module`, as on Node < 20.19.
+
 ## Tests
 
 - One tapzero suite, `test/index.ts`, runs in Node (`npm run
@@ -127,6 +133,9 @@ import `node-datachannel`.
 - Chromium and node-datachannel both send buffered data after
   `dc.close()`, so a test cannot tell a flushing `writable.close()`
   from a plain close. It flushes anyway because the spec says so.
+- `fromDataChannel` may get a channel that is already `closed`, which
+  fires no more events. node-datachannel also throws when
+  `bufferedAmountLowThreshold` is set on a closed channel.
 - To simulate a failed peer connection in a test, shadow
   `connectionState` on the instance with a getter and dispatch
   `connectionstatechange`. Real ICE failure takes about 30 s, and
@@ -149,7 +158,9 @@ import `node-datachannel`.
   test suite, headless Chromium on macOS cannot connect over its own
   host candidates, so add an init script that patches
   `BroadcastChannel.prototype.postMessage` to also post a `127.0.0.1`
-  copy of each candidate.
+  copy of each candidate. Playwright's `page.close()` fires no
+  `pagehide`, so to make a tab leave cleanly, navigate it to
+  `about:blank`.
 ## README
 
 - The README documents every public export with an example. When a
