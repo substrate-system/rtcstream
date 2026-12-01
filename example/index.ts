@@ -3,7 +3,10 @@ import { html } from 'htm/preact'
 import { signal, batch } from '@preact/signals'
 import { S } from '@substrate-system/stream'
 import { connect, type Connection, type Outgoing } from '../src/index.js'
-import { fromBroadcastChannel } from '../src/signaling.js'
+import {
+    type SignalMessage,
+    fromBroadcastChannel
+} from '../src/signaling.js'
 import { chunk } from '../src/util.js'
 import {
     type Frame,
@@ -20,11 +23,15 @@ interface Entry {
     key:number;
     from:'me'|'peer';
     text?:string;
+    // a chat message that could not be sent
+    failed?:boolean;
     file?:{
         name:string;
         size:number;
         done:number;
         url?:string;
+        // the transfer stopped before the end
+        failed?:boolean;
     };
 }
 
@@ -43,6 +50,9 @@ const errorText = signal<string|null>(null)
 const entries = signal<Entry[]>([])
 
 let conn:Connection|null = null
+// aborts the current connection attempt, or the open connection
+let attempt:AbortController|null = null
+let leaving = false
 let writer:WritableStreamDefaultWriter<Outgoing>|null = null
 let nextKey = 0
 let nextFileId = 0
@@ -63,16 +73,27 @@ function updateFile (key:number, patch:Partial<FileState>) {
     })
 }
 
+const RETRY_MS = 2000
+
 /**
  * Connect, read until the peer leaves, then wait for the next peer.
  * Each attempt gets its own `BroadcastChannel`, so no stale signaling
- * from an old connection is read by the new one.
+ * from an old connection is read by the new one. A failure before open
+ * is shown, then the next attempt starts.
  */
 async function run () {
     for (;;) {
+        // the page is going away, so do not invite another tab
+        if (leaving) return
         const bc = new BroadcastChannel('rtcstream:' + room)
+        const current = attempt = new AbortController()
         try {
-            conn = await connect({ signaling:fromBroadcastChannel(bc) })
+            conn = await connect({
+                signaling:fromBroadcastChannel(bc, {
+                    filter:watchRestart(() => current.abort())
+                }),
+                signal:current.signal
+            })
             writer = conn.writable.getWriter()
             batch(() => {
                 status.value = 'open'
@@ -80,17 +101,36 @@ async function run () {
             })
             await Promise.allSettled([receive(conn), conn.closed])
         } catch (err) {
-            batch(() => {
-                status.value = 'error'
-                errorText.value = String(err)
-            })
-            return
+            if (!current.signal.aborted) {
+                batch(() => {
+                    status.value = 'error'
+                    errorText.value = String(err)
+                })
+                await new Promise(resolve => setTimeout(resolve, RETRY_MS))
+            }
         } finally {
             bc.close()
             conn = null
             writer = null
         }
         status.value = 'waiting'
+    }
+}
+
+/**
+ * A signaling `filter` that keeps every message, and calls `onRestart`
+ * when the other tab starts over. A reloaded tab sends a `hello` with a
+ * new nonce, which `connect()` ignores once roles are settled, so
+ * without this the attempt would wait for the old tab forever.
+ */
+function watchRestart (onRestart:() => void):(msg:unknown) => boolean {
+    let peer:number|null = null
+    return msg => {
+        const m = msg as SignalMessage
+        if (m.type !== 'hello') return true
+        if (peer !== null && m.nonce !== peer) onRestart()
+        peer = m.nonce
+        return true
     }
 }
 
@@ -148,8 +188,13 @@ function onFrame (
 
 async function sendChat (text:string) {
     if (!writer) return
-    await writer.write(encode({ type:'chat', text }))
-    add({ from:'me', text })
+    try {
+        await writer.write(encode({ type:'chat', text }))
+        add({ from:'me', text })
+    } catch {
+        // the peer left
+        add({ from:'me', text, failed:true })
+    }
 }
 
 /**
@@ -160,12 +205,24 @@ async function sendChat (text:string) {
 async function sendFile (file:File) {
     const w = writer
     if (!w) return
-    const id = nextFileId++
     const key = add({
         from:'me',
         file:{ name:file.name, size:file.size, done:0 }
     })
+    try {
+        await writeFile(w, file, key)
+    } catch {
+        // the peer left
+        updateFile(key, { failed:true })
+    }
+}
 
+async function writeFile (
+    w:WritableStreamDefaultWriter<Outgoing>,
+    file:File,
+    key:number
+) {
+    const id = nextFileId++
     await w.write(encode({
         type:'file',
         id,
@@ -184,12 +241,17 @@ async function sendFile (file:File) {
 
     let done = 0
     const reader = frames.getReader()
-    for (;;) {
-        const { done:end, value } = await reader.read()
-        if (end) break
-        await w.write(value)
-        done += value.byteLength - 4
-        updateFile(key, { done })
+    try {
+        for (;;) {
+            const { done:end, value } = await reader.read()
+            if (end) break
+            await w.write(value)
+            done += value.byteLength - 4
+            updateFile(key, { done })
+        }
+    } catch (err) {
+        reader.cancel(err).catch(() => {})
+        throw err
     }
 
     await w.write(encode({ type:'file-end', id }))
@@ -222,10 +284,14 @@ const EntryView:FunctionComponent<{ entry:Entry }> = function ({ entry }) {
         const body = f.url ?
             html`<a href=${f.url} download=${f.name}>${f.name}</a>
                 (${size(f.size)})` :
-            html`${f.name}: ${size(f.done)} of ${size(f.size)}`
+            f.failed ?
+                html`${f.name}: stopped after ${size(f.done)} of
+                    ${size(f.size)}` :
+                html`${f.name}: ${size(f.done)} of ${size(f.size)}`
         return html`<li class=${entry.from}><b>${who}:</b> ${body}</li>`
     }
-    return html`<li class=${entry.from}><b>${who}:</b> ${entry.text}</li>`
+    return html`<li class=${entry.from}><b>${who}:</b> ${entry.text}
+        ${entry.failed ? ' (not sent)' : ''}</li>`
 }
 
 const Example:FunctionComponent = function () {
@@ -284,7 +350,14 @@ const Example:FunctionComponent = function () {
 }
 
 addEventListener('hashchange', () => location.reload())
-addEventListener('pagehide', () => conn?.close())
+addEventListener('pagehide', () => {
+    leaving = true
+    attempt?.abort()
+})
+// a page restored from the back-forward cache starts over
+addEventListener('pageshow', ev => {
+    if (ev.persisted) location.reload()
+})
 
 render(html`<${Example} />`, document.getElementById('root')!)
 run()
