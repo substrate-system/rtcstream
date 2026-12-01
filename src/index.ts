@@ -318,9 +318,11 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
     return {
         ...stream,
         pc,
+        // The channel's close event closes the peer connection. Closing
+        // the peer connection first can drop that event, and `closed`
+        // would never settle.
         close () {
             dc.close()
-            release()
         }
     }
 }
