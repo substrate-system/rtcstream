@@ -37,7 +37,7 @@ type); `test/index.ts`.
 - [ ] With a `filter`, unrelated messages injected on the shared
       transport do not reach `connect()`, and the connection still
       succeeds.
-- [ ] Custom `encode`/`decode` are applied: the raw transport sees the
+- [x] Custom `encode`/`decode` are applied: the raw transport sees the
       encoded form, and the connection still succeeds.
 - [ ] Cancelling a `fromCallbacks` readable calls the unsubscribe
       function returned by `onMessage`.

@@ -67,6 +67,18 @@ export function fromDataChannel (
     dc:RTCDataChannel,
     opts:StreamOptions = {}
 ):DataChannelStream {
+    return wrap(dc, opts).stream
+}
+
+/**
+ * `fromDataChannel`, plus `fail(err)`, which errors both streams and
+ * rejects `closed`. `connect()` calls it when the peer connection
+ * fails.
+ */
+function wrap (
+    dc:RTCDataChannel,
+    opts:StreamOptions
+):{ stream:DataChannelStream, fail:(err:Error) => void } {
     const {
         highWaterMark = DEFAULT_HIGH_WATER_MARK,
         bufferedAmountLowThreshold = DEFAULT_LOW_THRESHOLD,
@@ -76,19 +88,31 @@ export function fromDataChannel (
     dc.binaryType = 'arraybuffer'
     dc.bufferedAmountLowThreshold = bufferedAmountLowThreshold
 
+    let settle!:(err?:Error) => void
     const closed = new Promise<void>((resolve, reject) => {
-        dc.addEventListener('close', () => resolve(), { once:true })
-        dc.addEventListener('error', ev => {
-            reject((ev as RTCErrorEvent).error ?? ev)
-        }, { once:true })
+        settle = err => err ? reject(err) : resolve()
     })
     // callers that never look at `closed` should not see an unhandled
     // rejection
     closed.catch(() => {})
 
+    let writeController:WritableStreamDefaultController|null = null
+    // The readable errors through the rejection of `closed`. A promise
+    // settles once, so a failure after a clean close changes nothing.
+    const fail = (err:Error) => {
+        settle(err)
+        writeController?.error(err)
+    }
+    dc.addEventListener('close', () => settle(), { once:true })
+    dc.addEventListener('error', ev => {
+        fail((ev as RTCErrorEvent).error ??
+            new Error('The data channel errored'))
+    }, { once:true })
+
+    // true once the readable has ended, errored or been cancelled
+    let done = false
     const readable = new ReadableStream<Incoming>({
         start (controller) {
-            let done = false
             dc.addEventListener('message', ev => {
                 if (done) return
                 const data = ev.data
@@ -115,6 +139,7 @@ export function fromDataChannel (
         },
 
         cancel () {
+            done = true
             dc.close()
         }
     }, maxQueued === undefined ?
@@ -122,6 +147,10 @@ export function fromDataChannel (
         new CountQueuingStrategy({ highWaterMark:maxQueued }))
 
     const writable = new WritableStream<Outgoing>({
+        start (controller) {
+            writeController = controller
+        },
+
         async write (chunk) {
             await opened(dc)
             // pipeTo() skips the writer check below, so check here too
@@ -130,6 +159,12 @@ export function fromDataChannel (
             const data = await toSendable(chunk)
             await drained(dc, byteLength(data), highWaterMark)
             send(dc, data)
+        },
+
+        async close () {
+            await opened(dc)
+            await flushed(dc)
+            dc.close()
         },
 
         abort () {
@@ -142,13 +177,16 @@ export function fromDataChannel (
     }
 
     return {
-        readable,
-        writable,
-        closed,
-        channel:dc,
-        close () {
-            dc.close()
-        }
+        stream:{
+            readable,
+            writable,
+            closed,
+            channel:dc,
+            close () {
+                dc.close()
+            }
+        },
+        fail
     }
 }
 
@@ -261,6 +299,41 @@ function drained (
 }
 
 /**
+ * Resolve once the channel's buffered amount is 0. Rejects if the
+ * channel closes or errors first.
+ */
+function flushed (dc:RTCDataChannel):Promise<void> {
+    if (dc.bufferedAmount === 0) return Promise.resolve()
+
+    // `bufferedamountlow` fires on crossing down to the threshold, so a
+    // threshold of 0 fires once the buffer is empty.
+    dc.bufferedAmountLowThreshold = 0
+    return new Promise((resolve, reject) => {
+        const done = () => {
+            dc.removeEventListener('bufferedamountlow', onLow)
+            dc.removeEventListener('close', onClose)
+            dc.removeEventListener('error', onClose)
+        }
+        const onLow = () => {
+            // the event can arrive late, so check the amount
+            if (dc.bufferedAmount !== 0) return
+            done()
+            resolve()
+        }
+        const onClose = () => {
+            done()
+            reject(new DOMException(
+                'The data channel closed before its buffer drained',
+                'InvalidStateError'
+            ))
+        }
+        dc.addEventListener('bufferedamountlow', onLow)
+        dc.addEventListener('close', onClose)
+        dc.addEventListener('error', onClose)
+    })
+}
+
+/**
  * The number of bytes a chunk takes on the wire. Strings count as
  * UTF-8.
  */
@@ -336,6 +409,12 @@ export interface ConnectOptions
      * Default `globalThis.RTCPeerConnection`.
      */
     RTCPeerConnection?:typeof globalThis.RTCPeerConnection;
+    /**
+     * Aborting before open rejects `connect()` with the abort reason
+     * and closes the peer connection. Aborting after open closes the
+     * connection. Use `AbortSignal.timeout(ms)` for a timeout.
+     */
+    signal?:AbortSignal;
 }
 
 /**
@@ -359,8 +438,21 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
     }
 
     const { label = 'rtcstream', id = 0, ...channelOpts } = opts.channel ?? {}
+    const signal = opts.signal
+    signal?.throwIfAborted()
+
     const reader = opts.signaling.readable.getReader()
     const writer = opts.signaling.writable.getWriter()
+
+    // What an abort does depends on how far the connection has got
+    let onAbort = () => {}
+    const abort = () => onAbort()
+    signal?.addEventListener('abort', abort, { once:true })
+    const unlock = () => {
+        signal?.removeEventListener('abort', abort)
+        try { reader.releaseLock() } catch {}
+        try { writer.releaseLock() } catch {}
+    }
 
     const send = (msg:SignalMessage) => {
         writer.write(msg).catch(() => {})
@@ -371,10 +463,16 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
     const early:SignalMessage[] = []
     let polite:boolean
     try {
-        polite = opts.polite ?? await chooseRole(reader, send, early)
+        polite = opts.polite ?? await new Promise<boolean>((
+            resolve,
+            reject
+        ) => {
+            onAbort = () => reject(signal!.reason)
+            chooseRole(reader, send, early).then(resolve, reject)
+        })
     } catch (err) {
-        try { reader.releaseLock() } catch {}
-        try { writer.releaseLock() } catch {}
+        // releasing the reader also ends a pending read in chooseRole
+        unlock()
         throw err
     }
 
@@ -486,32 +584,49 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
 
     const release = () => {
         pc.close()
-        try { reader.releaseLock() } catch {}
-        try { writer.releaseLock() } catch {}
+        unlock()
     }
     dc.addEventListener('close', release, { once:true })
 
-    await new Promise<void>((resolve, reject) => {
-        if (dc.readyState === 'open') return resolve()
-        dc.addEventListener('open', () => resolve(), { once:true })
-        dc.addEventListener('close', () => {
-            reject(new Error('The data channel closed before it opened'))
-        }, { once:true })
-        pc.addEventListener('connectionstatechange', () => {
-            if (pc.connectionState !== 'failed') return
-            reject(new Error('The peer connection failed'))
-            dc.close()
-            release()
+    let failedBeforeOpen = () => {}
+    try {
+        await new Promise<void>((resolve, reject) => {
+            const stop = (err:unknown) => {
+                reject(err)
+                dc.close()
+                release()
+            }
+            onAbort = () => stop(signal!.reason)
+            failedBeforeOpen = () => {
+                if (pc.connectionState !== 'failed') return
+                stop(new Error('The peer connection failed'))
+            }
+            pc.addEventListener('connectionstatechange', failedBeforeOpen)
+            if (dc.readyState === 'open') return resolve()
+            dc.addEventListener('open', () => resolve(), { once:true })
+            dc.addEventListener('close', () => {
+                reject(new Error('The data channel closed before it opened'))
+            }, { once:true })
         })
-    })
+    } finally {
+        pc.removeEventListener('connectionstatechange', failedBeforeOpen)
+    }
+    onAbort = () => dc.close()
 
     // Made after open, because `pc.sctp` is null until the transport is
     // up. Messages arrive in later tasks, so none are missed.
-    const stream = fromDataChannel(dc, {
+    const { stream, fail } = wrap(dc, {
         highWaterMark:opts.highWaterMark,
         bufferedAmountLowThreshold:opts.bufferedAmountLowThreshold,
         maxQueued:opts.maxQueued,
         maxMessageSize:pc.sctp?.maxMessageSize
+    })
+    pc.addEventListener('connectionstatechange', () => {
+        if (pc.connectionState !== 'failed') return
+        // fail first, so `closed` rejects before the close event
+        fail(new Error('The peer connection failed'))
+        dc.close()
+        release()
     })
 
     return {

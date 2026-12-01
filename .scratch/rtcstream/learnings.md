@@ -266,3 +266,181 @@ Effort: medium. Agent exit: 0. Subagents: 0. Cost: $1.97. Checked items: "A burs
   'closing', the wait resolves, and send() throws anyway.
 
 ---
+<!-- redeye:entry ticket=rtcstream:5 attempt=1 outcome=done -->
+## 2026-11-30 22:50 -- rtcstream/05 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $2.23. Checked items: none.
+
+### Agent notes
+# Ticket 05 notes
+
+Focused runner (not committed): .redeye/run.sh node|browser bundles
+.redeye/focus.ts, which imports only test/lifecycle.ts.
+
+## Item 1 (writable.close() flushes a final burst)
+- Sink close(): await opened(dc), await flushed(dc), dc.close().
+  flushed() sets bufferedAmountLowThreshold = 0 and waits for
+  bufferedamountlow (re-checking bufferedAmount === 0, late events),
+  rejects on close/error.
+- Test: test/lifecycle.ts. Red before: hang (no sink close, so the
+  channel never closed and the remote readable never ended).
+- Sensitivity note: with the flush commented out (plain dc.close()),
+  the test still passes in Node and Chromium, because both engines
+  send buffered data during `closing` (W3C closing procedure). So the
+  flush is not observable from outside; it is kept because the spec
+  requires it and it guards engines that drop on close.
+
+## Item 2 (writable.abort())
+- abort() sink already called dc.close() (from earlier tickets), so the
+  test passed first run. Sensitivity: with that line commented out the
+  Node run hangs (watchdog). Restored. Test kept as regression.
+
+## Item 3 (readable.cancel())
+- Red: Node crashed with "Controller is already closed": cancel()
+  closed the channel, then the close event called controller.close()
+  on the cancelled readable. Fix: `done` moved out of start() and set
+  in cancel(). Also verified: without dc.close() in cancel() the test
+  hangs.
+
+## Item 4 (remote close: readable ends, writes reject)
+- Passed first run: the close event closes the readable, and a later
+  write rejects in opened() (readyState 'closed'), with dc.send()
+  throwing as a second line of defence. Kept as a regression test.
+
+## Item 5 (connect() owns pc, fromDataChannel does not)
+- Already implemented (release() on dc close). Tests pass; with
+  pc.close() removed from release(), both connectionState asserts fail.
+
+## Item 6 (errors: channel error, pc failed)
+- fromDataChannel is now a thin wrapper over internal wrap(dc, opts),
+  which also returns fail(err): rejects `closed` and errors the
+  writable controller (captured in start()). The readable errors via
+  the existing `closed` rejection handler. A channel `error` event
+  without `.error` becomes a plain Error, so `closed` always rejects
+  with an Error.
+- connect() uses wrap() and, after open, on connectionState 'failed'
+  calls fail(), then dc.close() and release().
+- Tests: dispatch `new Event('error')` on a fromDataChannel channel;
+  and for connect(), shadow `connectionState` on the pc instance with
+  a getter returning 'failed' and dispatch `connectionstatechange`
+  (real ICE failure takes ~30 s, and closing the remote pc gives a
+  clean close, not an error). Red before: readable/writable not
+  errored, `closed` rejected with an Event; connect() case hung.
+
+## Item 7 (abort before the remote answers)
+- ConnectOptions.signal. connect(): throwIfAborted() up front (no
+  locks taken, no pc made). One `abort` listener calls a phase-specific
+  onAbort: during the tie-break it rejects the race around chooseRole
+  (the catch releases the locks, which ends the pending read); during
+  the open wait it rejects, closes dc and release()s (pc.close +
+  unlock); after open it is dc.close(). unlock() also removes the
+  abort listener.
+- The pre-open `connectionstatechange` listener is now removed once
+  the open wait settles, so after open only the fail() handler runs.
+- Tests (red: hang): abort after the offer is written (tap() on the
+  writes, injected recording RTCPeerConnection subclass to see the pc
+  is closed); abort during the tie-break; AbortSignal.timeout(10)
+  rejects with name TimeoutError; pre-aborted signal makes no pc.
+  "Assert on type": a custom `class Stop extends Error` reason and
+  instanceof.
+
+## Item 8 (abort after open)
+- Implemented alongside item 7 (onAbort = () => dc.close() after
+  open), so no red phase. Sensitivity: with a no-op post-open onAbort
+  the test hangs (watchdog). Note: replacing it with nothing at all
+  still passes, because the pre-open `stop` closure also closes dc;
+  the explicit post-open handler avoids closing the pc ahead of the
+  channel's close event.
+
+## Item 9 (signaling unlocked, not closed)
+- Already implemented (release()/unlock()). Tests: after a clean close
+  on both sides, and after an abort before open, `locked` is false and
+  fresh reader/writer carry a message. Sensitivity: with releaseLock
+  removed from unlock(), all 8 related asserts fail.
+
+---
+<!-- redeye:entry ticket=rtcstream:7 attempt=1 outcome=done -->
+## 2026-11-30 22:54 -- rtcstream/07 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $2.08. Checked items: "Custom `encode`/`decode` are applied: the raw transport sees the encoded form, and the connection still succeeds.".
+
+### Agent notes
+# Ticket 07 notes
+
+## Item 1 (fromMessagePort over MessageChannel)
+- src/signaling.ts: AdapterOptions<T> {encode, decode, filter},
+  Transport<T> {send, subscribe -> unsubscribe}, fromTransport() (the
+  shared core; ticket 08 fromWebSocket should build on it),
+  fromMessagePort().
+- Order on receive: decode -> filter -> enqueue. filter gets the decoded
+  value typed `unknown` (unrelated traffic is not a SignalMessage).
+  A throwing decode errors the readable and unsubscribes.
+- Subscription happens in the ReadableStream start(), which runs
+  synchronously at construction -> listening starts on creation.
+- Tests: test/adapters.ts (imported in test/index.ts). The adapters are
+  wrapped with loopback() (exported from test/helpers.ts, was
+  withLoopback) for headless Chromium mDNS. roundTrip/closeBoth come
+  from test/roles.ts (closeBoth now exported).
+- Red: missing export. Green in Node and Chromium.
+
+## Item 2 (fromCallbacks over in-memory emitter)
+- fromCallbacks is the shared core (replaced the earlier internal
+  fromTransport). fromMessagePort and fromBroadcastChannel wrap it;
+  ticket 08 fromWebSocket should too (send may return a Promise, e.g.
+  to wait for `open`; the writable awaits it).
+- A `stopped` flag (not `unsubscribe === null`) guards delivery, so a
+  transport that delivers synchronously inside onMessage() is not lost.
+- Test emitter: Emitter/emitterPair in test/adapters.ts, delivery on a
+  microtask, counts unsubscribe calls (for item 6).
+
+## Item 3 (fromBroadcastChannel)
+- fromBroadcastChannel and fromMessagePort share cloneCallbacks().
+- The test also passes in Node (global BroadcastChannel delivers between
+  instances in one thread), so it runs in every suite, not only the
+  browser one. Unique channel name per test; channels closed after.
+
+## Item 4 (filter)
+- Test injects another app's `hello` (tagged `app:'other'`) on both
+  emitters before connect and after every message connect reads. A
+  pass-through records what connect() reads; asserts none fails the
+  filter and that the peers connect.
+- Filter was already in the shared core, so the test was green at once.
+  Red checked by mutation (filter ignored): the suite stalls on this
+  test (phantom hello settles roles wrongly).
+- Emitter gained deliver(data) to inject into its own listeners.
+
+## Item 5 (encode/decode)
+- JSON strings over fromMessagePort. Raw port listeners record every
+  delivered value; asserts all are strings, decode ran once per raw
+  message, and the peers connect. Red by mutation (encode ignored).
+
+## Item 6 (cancel -> unsubscribe)
+- Test counts calls on the test emitter's unsubscribe. Red by mutation
+  (cancel() not calling stop()).
+
+## Item 7 (late join over BroadcastChannel)
+- A spy BroadcastChannel (same name) resolves on A's first hello, so B's
+  channel is created only after A's hello was actually posted (a tap()
+  rewrite fires before the post, which would race). Spy closed first.
+- Passes in Node and Chromium. Red by mutation (never send the ack
+  reply in src/index.ts chooseRole): this test stalls, checked with a
+  temporary entry that imports only test/adapters.ts.
+- Moved roundTrip/closeBoth from test/roles.ts to test/helpers.ts, so
+  importing them does not register the roles tests.
+
+## Item 8 (message before first read is queued)
+- One test covers all three adapters: post on the far side, wait until
+  the raw transport dispatched it (once-listener on the port/channel,
+  a microtask for the emitter), then read. Red by mutation (subscribe
+  lazily in pull() with highWaterMark 0): the test stalls.
+
+## Final
+- tsc: fixed a union-target listener typing error in cloneCallbacks
+  (listener takes Event, casts to MessageEvent). Remaining tsc errors
+  are the pre-existing ones in test/rtc/node.ts.
+- AGENTS.md: added a "Signaling adapters" section.
+- npm test (bundle, Node 122/122, Chromium 122/122) and lint pass.
+- Not done here (not in this ticket): README docs for the adapters;
+  fromWebSocket is ticket 08 and should wrap fromCallbacks.
+
+---
