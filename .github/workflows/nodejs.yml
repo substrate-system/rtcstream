@@ -25,6 +25,11 @@ jobs:
         npm run lint
       env:
         CI: true
-    - name: Run tap tests
+    - name: Install Playwright browsers
+      run: npx playwright install --with-deps chromium firefox
+    - name: Run tests (Node and Chromium)
       run: |
         xvfb-run --server-args="-screen 0 1920x1080x24" npm test
+    - name: Run tests (Firefox)
+      run: |
+        xvfb-run --server-args="-screen 0 1920x1080x24" npm run test:firefox
