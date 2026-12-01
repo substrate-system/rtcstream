@@ -154,7 +154,7 @@ function cloneCallbacks<T> (target:MessagePort|BroadcastChannel):Callbacks<T> {
     return {
         send:data => target.postMessage(data),
         onMessage:onData => {
-            const listener = (ev:MessageEvent) => onData(ev.data)
+            const listener = (ev:Event) => onData((ev as MessageEvent).data)
             target.addEventListener('message', listener)
             return () => target.removeEventListener('message', listener)
         }

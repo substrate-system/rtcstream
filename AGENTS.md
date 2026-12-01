@@ -82,3 +82,19 @@ import `node-datachannel`.
 - A broken signaling protocol that ping-pongs through `pair()` runs on
   microtasks only, so it starves the event loop and the Node watchdog
   never fires. Run such experiments under `timeout`.
+
+## Signaling adapters
+
+- Every adapter in `src/signaling.ts` is built on `fromCallbacks`,
+  which applies the shared `encode`/`decode`/`filter` options
+  (`decode`, then `filter` on the decoded value). It subscribes in the
+  readable's `start()`, so listening begins when the adapter is
+  created. New adapters should wrap `fromCallbacks` too.
+- Adapter tests live in `test/adapters.ts`. Wrap an adapter's pair in
+  `loopback()` from `test/helpers.ts` before passing it to `connect()`
+  (the mDNS loopback copy). `BroadcastChannel` and `MessageChannel`
+  also work in Node, so these tests run in every suite. Close ports and
+  channels at the end of a test, or Node will not exit.
+- Shared test helpers (`roundTrip`, `closeBoth`, `tap`, `loopback`)
+  belong in `test/helpers.ts`. Importing from another test file also
+  registers that file's tests.
