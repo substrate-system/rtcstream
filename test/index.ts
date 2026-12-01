@@ -2,6 +2,7 @@ import { test } from '@substrate-system/tapzero'
 import { finish } from '#rtc'
 import { fromDataChannel, type Outgoing } from '../src/index.js'
 import { channelPair } from './helpers.js'
+import './chunk.js'
 
 test('a string round-trips as an identical string', async t => {
     const pair = channelPair()
