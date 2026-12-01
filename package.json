@@ -47,6 +47,7 @@
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.5",
+    "@preact/signals": "^2.11.4",
     "@substrate-system/redeye": "^0.1.9",
     "@substrate-system/stream": "^0.0.9",
     "@substrate-system/tapout": "^0.0.38",

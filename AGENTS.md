@@ -135,3 +135,18 @@ import `node-datachannel`.
 - `connect({signal})` keeps one `abort` listener whose action
   (`onAbort`) changes per phase: tie-break, waiting for open, open.
   `unlock()` removes it along with the signaling locks.
+## Demo (`example/`)
+
+- Vite serves `example/` (root) and builds into `public/`. The demo
+  imports the library from `../src/*.js`, not from `dist`.
+  `build-example` uses `--base="/rtcstream/"` for GitHub Pages.
+- The demo's wire format lives in `example/protocol.ts`: JSON strings
+  for control messages, and binary frames with a 4-byte big-endian
+  file id before the chunk bytes.
+- No automated tests cover the demo (the test seams are the package
+  surface). To check it end to end, drive two Playwright pages in one
+  context against a Vite server (`createServer` from `vite`). As in the
+  test suite, headless Chromium on macOS cannot connect over its own
+  host candidates, so add an init script that patches
+  `BroadcastChannel.prototype.postMessage` to also post a `127.0.0.1`
+  copy of each candidate.

@@ -1,8 +1,290 @@
 import { type FunctionComponent, render } from 'preact'
 import { html } from 'htm/preact'
+import { signal, batch } from '@preact/signals'
+import { S } from '@substrate-system/stream'
+import { connect, type Connection, type Outgoing } from '../src/index.js'
+import { fromBroadcastChannel } from '../src/signaling.js'
+import { chunk } from '../src/util.js'
+import {
+    type Frame,
+    CHUNK_SIZE,
+    decode,
+    encode,
+    frame
+} from './protocol.js'
+import './style.css'
 
-const Example:FunctionComponent<unknown> = function () {
-    return html`<div>rtcstream</div>`
+type Status = 'waiting'|'open'|'error'
+
+interface Entry {
+    key:number;
+    from:'me'|'peer';
+    text?:string;
+    file?:{
+        name:string;
+        size:number;
+        done:number;
+        url?:string;
+    };
 }
 
+interface Incoming {
+    key:number;
+    name:string;
+    mime:string;
+    parts:BlobPart[];
+    done:number;
+}
+
+const room = decodeURIComponent(location.hash.slice(1)) || 'default'
+
+const status = signal<Status>('waiting')
+const errorText = signal<string|null>(null)
+const entries = signal<Entry[]>([])
+
+let conn:Connection|null = null
+let writer:WritableStreamDefaultWriter<Outgoing>|null = null
+let nextKey = 0
+let nextFileId = 0
+
+function add (entry:Omit<Entry, 'key'>):number {
+    const key = nextKey++
+    entries.value = [...entries.value, { ...entry, key }]
+    return key
+}
+
+type FileState = NonNullable<Entry['file']>
+
+function updateFile (key:number, patch:Partial<FileState>) {
+    entries.value = entries.value.map(e => {
+        return (e.key === key && e.file) ?
+            { ...e, file:{ ...e.file, ...patch } } :
+            e
+    })
+}
+
+/**
+ * Connect, read until the peer leaves, then wait for the next peer.
+ * Each attempt gets its own `BroadcastChannel`, so no stale signaling
+ * from an old connection is read by the new one.
+ */
+async function run () {
+    for (;;) {
+        const bc = new BroadcastChannel('rtcstream:' + room)
+        try {
+            conn = await connect({ signaling:fromBroadcastChannel(bc) })
+            writer = conn.writable.getWriter()
+            batch(() => {
+                status.value = 'open'
+                errorText.value = null
+            })
+            await Promise.allSettled([receive(conn), conn.closed])
+        } catch (err) {
+            batch(() => {
+                status.value = 'error'
+                errorText.value = String(err)
+            })
+            return
+        } finally {
+            bc.close()
+            conn = null
+            writer = null
+        }
+        status.value = 'waiting'
+    }
+}
+
+/**
+ * Decode incoming messages and reassemble file chunks.
+ */
+function receive (c:Connection):Promise<Map<number, Incoming>> {
+    return S(c.readable)
+        .map(decode)
+        .filter(f => f !== null)
+        .reduce((files, f) => onFrame(files, f!), new Map<number, Incoming>())
+}
+
+function onFrame (
+    files:Map<number, Incoming>,
+    f:Frame
+):Map<number, Incoming> {
+    switch (f.type) {
+        case 'chat':
+            add({ from:'peer', text:f.text })
+            break
+        case 'file': {
+            const key = add({
+                from:'peer',
+                file:{ name:f.name, size:f.size, done:0 }
+            })
+            files.set(f.id, {
+                key,
+                name:f.name,
+                mime:f.mime,
+                parts:[],
+                done:0
+            })
+            break
+        }
+        case 'chunk': {
+            const file = files.get(f.id)
+            if (!file) break
+            file.parts.push(f.bytes as Uint8Array<ArrayBuffer>)
+            file.done += f.bytes.byteLength
+            updateFile(file.key, { done:file.done })
+            break
+        }
+        case 'file-end': {
+            const file = files.get(f.id)
+            if (!file) break
+            files.delete(f.id)
+            const blob = new Blob(file.parts, { type:file.mime })
+            updateFile(file.key, { url:URL.createObjectURL(blob) })
+            break
+        }
+    }
+    return files
+}
+
+async function sendChat (text:string) {
+    if (!writer) return
+    await writer.write(encode({ type:'chat', text }))
+    add({ from:'me', text })
+}
+
+/**
+ * file.stream() -> chunk(...) -> framed binary messages -> writable.
+ * Writes go through the shared writer, so chat keeps working while a
+ * file is sending.
+ */
+async function sendFile (file:File) {
+    const w = writer
+    if (!w) return
+    const id = nextFileId++
+    const key = add({
+        from:'me',
+        file:{ name:file.name, size:file.size, done:0 }
+    })
+
+    await w.write(encode({
+        type:'file',
+        id,
+        name:file.name,
+        size:file.size,
+        mime:file.type
+    }))
+
+    const frames = file.stream()
+        .pipeThrough(chunk(CHUNK_SIZE))
+        .pipeThrough(new TransformStream<unknown, Uint8Array>({
+            transform (piece, controller) {
+                controller.enqueue(frame(id, piece as Uint8Array))
+            }
+        }))
+
+    let done = 0
+    const reader = frames.getReader()
+    for (;;) {
+        const { done:end, value } = await reader.read()
+        if (end) break
+        await w.write(value)
+        done += value.byteLength - 4
+        updateFile(key, { done })
+    }
+
+    await w.write(encode({ type:'file-end', id }))
+}
+
+function size (n:number):string {
+    if (n < 1024) return n + ' B'
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KiB'
+    return (n / (1024 * 1024)).toFixed(1) + ' MiB'
+}
+
+const StatusLine:FunctionComponent = function () {
+    if (status.value === 'open') {
+        return html`<p class="status open">Connected to the other tab.</p>`
+    }
+    if (status.value === 'error') {
+        return html`<p class="status error">Error: ${errorText.value}</p>`
+    }
+    return html`<p class="status waiting">
+        Waiting for a second tab. Open
+        <a href=${location.href} target="_blank">this page</a>
+        in another tab.
+    </p>`
+}
+
+const EntryView:FunctionComponent<{ entry:Entry }> = function ({ entry }) {
+    const who = entry.from === 'me' ? 'You' : 'Peer'
+    if (entry.file) {
+        const f = entry.file
+        const body = f.url ?
+            html`<a href=${f.url} download=${f.name}>${f.name}</a>
+                (${size(f.size)})` :
+            html`${f.name}: ${size(f.done)} of ${size(f.size)}`
+        return html`<li class=${entry.from}><b>${who}:</b> ${body}</li>`
+    }
+    return html`<li class=${entry.from}><b>${who}:</b> ${entry.text}</li>`
+}
+
+const Example:FunctionComponent = function () {
+    const open = status.value === 'open'
+
+    function onChat (ev:SubmitEvent) {
+        ev.preventDefault()
+        const form = ev.target as HTMLFormElement
+        const input = form.elements.namedItem('text') as HTMLInputElement
+        const text = input.value.trim()
+        if (!text) return
+        input.value = ''
+        sendChat(text)
+    }
+
+    function onFile (ev:Event) {
+        const input = ev.target as HTMLInputElement
+        const file = input.files?.[0]
+        input.value = ''
+        if (file) sendFile(file)
+    }
+
+    return html`<div class="demo">
+        <header>
+            <h1>rtcstream</h1>
+            <p>
+                Chat and send files between two tabs over a WebRTC data
+                channel. The tabs find each other through a
+                BroadcastChannel, so no server is involved.
+            </p>
+            <p>
+                Room: <code>${room}</code>. The room is the URL hash.
+                A room holds two tabs. Use a different hash, for example
+                <code>#my-room</code>, to start another room.
+            </p>
+            <${StatusLine} />
+        </header>
+
+        <ul class="messages">
+            ${entries.value.map(e => html`
+                <${EntryView} key=${e.key} entry=${e} />
+            `)}
+        </ul>
+
+        <form class="chat" onSubmit=${onChat}>
+            <input name="text" autocomplete="off" disabled=${!open}
+                placeholder="Message" aria-label="Message" />
+            <button type="submit" disabled=${!open}>Send</button>
+        </form>
+
+        <label class="file">
+            Send a file
+            <input type="file" disabled=${!open} onChange=${onFile} />
+        </label>
+    </div>`
+}
+
+addEventListener('hashchange', () => location.reload())
+addEventListener('pagehide', () => conn?.close())
+
 render(html`<${Example} />`, document.getElementById('root')!)
+run()
