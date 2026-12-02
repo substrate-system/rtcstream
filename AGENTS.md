@@ -58,6 +58,11 @@ shares one copy of `index`. `npm run test:cjs` checks this against
   `test:firefox` and `test:webkit` fail locally. Firefox passes on
   Linux (CI).
 - Do not sleep in tests. Wait on stream reads and promises.
+- Node unrefs the timer behind `AbortSignal.timeout()`, and the shim's
+  watchdog is unrefed too. A test that waits only on such a signal,
+  with no peer connection open, lets Node exit mid-test (tap-strict
+  then reports an unfinished run). Hold the loop with a `setInterval`
+  that the test clears in `finally`.
 - Tests for one module can live in their own file (for example
   `test/chunk.ts`). Import it from `test/index.ts` above the `all done`
   test so it runs in every suite. Property-style tests use a seeded
@@ -96,6 +101,13 @@ shares one copy of `index`. `npm run test:cjs` checks this against
   (`decode`, then `filter` on the decoded value). It subscribes in the
   readable's `start()`, so listening begins when the adapter is
   created. New adapters should wrap `fromCallbacks` too.
+- `fromBroadcastChannel` lives in `src/broadcast-channel.ts` (the
+  `/broadcast-channel` subpath), not in `src/signaling.ts`, because it
+  only reaches same-profile tabs and is meant for tests. No other `src`
+  module may import it. `test/bundle.mjs` bundles `src/index.ts` and
+  `src/signaling.ts` and fails if either pulls it (or
+  `node-datachannel`) in. A new subpath also needs a line in
+  `test/cjs.cjs`.
 - Adapter tests live in `test/adapters.ts`. Wrap an adapter's pair in
   `loopback()` from `test/helpers.ts` before passing it to `connect()`
   (the mDNS loopback copy). `BroadcastChannel` and `MessageChannel`

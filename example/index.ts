@@ -6,11 +6,8 @@ import { S } from '@substrate-system/stream'
 import { SubstrateInput } from '@substrate-system/input'
 import { SubstrateButton } from '@substrate-system/button'
 import { connect, type Connection, type Outgoing } from '../src/index.js'
-import {
-    type SignalMessage,
-    type Signaling,
-    fromBroadcastChannel
-} from '../src/signaling.js'
+import { type SignalMessage, type Signaling } from '../src/signaling.js'
+import { fromBroadcastChannel } from '../src/broadcast-channel.js'
 import { chunk } from '../src/util.js'
 import { type Frame, CHUNK_SIZE, decode, frame } from './protocol.js'
 import {
