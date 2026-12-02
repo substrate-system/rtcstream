@@ -259,3 +259,34 @@ test('fromBroadcastChannel adds a loopback copy of a .local candidate',
         sender.close()
         bc.close()
     })
+
+/**
+ * Post each message into a sender channel, then post a marker, and
+ * return everything `fromBroadcastChannel` read before the marker.
+ */
+async function readAll (
+    msgs:SignalMessage[],
+    opts?:Parameters<typeof fromBroadcastChannel>[1]
+):Promise<SignalMessage[]> {
+    const name = 'rtcstream-loopback-' + Math.random()
+    const sender = new BroadcastChannel(name)
+    const bc = new BroadcastChannel(name)
+    const reader = fromBroadcastChannel(bc, opts).readable.getReader()
+    const end:SignalMessage = { type: 'hello', nonce: -1 }
+    for (const msg of [...msgs, end]) sender.postMessage(msg)
+    const out:SignalMessage[] = []
+    for (;;) {
+        const { value } = await reader.read()
+        if (!value || value.type === 'hello') break
+        out.push(value)
+    }
+    await reader.cancel()
+    sender.close()
+    bc.close()
+    return out
+}
+
+test('fromBroadcastChannel with loopback: false adds no copy', async t => {
+    const got = await readAll([candidate(LOCAL_LINE)], { loopback: false })
+    t.deepEqual(got, [candidate(LOCAL_LINE)], 'only the original arrives')
+})
