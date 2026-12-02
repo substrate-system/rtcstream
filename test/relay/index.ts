@@ -149,6 +149,32 @@ test('an upgrade from a disallowed origin is refused', async t => {
     ws.close()
 })
 
+test('after a socket leaves, a new one joins the one that stayed',
+    async t => {
+        const name = room('rejoin')
+        const stays = await open(socket(name))
+        const leaves = await open(socket(name))
+        const inStays = inbox(stays)
+
+        const left = new Promise(resolve => {
+            leaves.addEventListener('close', resolve, { once: true })
+        })
+        leaves.close()
+        await left
+
+        const joins = await open(socket(name))
+        const inJoins = inbox(joins)
+        stays.send('to the new one')
+        t.equal(await inJoins.next(), 'to the new one',
+            'the new socket reads the one that stayed')
+        joins.send('back to the one that stayed')
+        t.equal(await inStays.next(), 'back to the one that stayed',
+            'the one that stayed reads the new socket')
+
+        stays.close()
+        joins.close()
+    })
+
 test('all done', () => {
     finish()
 })
