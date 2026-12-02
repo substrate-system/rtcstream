@@ -49,14 +49,14 @@ Notes:
   (`BROWSER=none`) and Playwright pages in separate browser contexts,
   as described in AGENTS.md "Demo". Stop the relay and Vite afterwards.
 
-- [ ] Two pages in separate browser contexts on one room reach the open
+- [x] Two pages in separate browser contexts on one room reach the open
       status and exchange chat messages
-- [ ] A file sent in each direction arrives, shows progress, and opens
+- [x] A file sent in each direction arrives, shows progress, and opens
       as a download link
-- [ ] Reloading one page reconnects it to the other
-- [ ] A page in a third context shows the room-full status, and the two
+- [x] Reloading one page reconnects it to the other
+- [x] A page in a third context shows the room-full status, and the two
       connected pages stay connected
-- [ ] `example/protocol.ts` is gone, the example has no restart watcher
+- [x] `example/protocol.ts` is gone, the example has no restart watcher
       and no `for(;;)` loop, and `npx tsc` and the example build pass
-- [ ] AGENTS.md "Demo" no longer mentions the protocol module, and
+- [x] AGENTS.md "Demo" no longer mentions the protocol module, and
       describes `join()` and the file module
