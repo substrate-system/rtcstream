@@ -278,6 +278,47 @@ test('files: stream mode yields the bytes, then complete', async t => {
         'the stream closes, and complete follows')
 })
 
+test('files: stream mode errors the stream on abort', async t => {
+    const { writer, readable } = streamLink()
+    const ac = new AbortController()
+    const sending = sendFile(writer, new Blob([randomBytes(prng(14),
+        FRAME * 6)]), {
+        name: 'cancelled',
+        signal: ac.signal,
+        onProgress: n => { if (n > FRAME) ac.abort(new Error('stop')) }
+    }).catch(() => {}).then(async () => {
+        await writer.write('after')
+        await writer.close()
+    })
+
+    const { streamError, items } = await drainStreams(readable)
+    await sending
+    const events = items.filter(isEvent)
+
+    t.ok(streamError instanceof Error, "the file's stream errors")
+    t.ok(events.some(e => e.type === 'error'), 'receiver emits error')
+    t.ok(!events.some(e => e.type === 'complete'), 'should not complete')
+    t.ok(items.findIndex(i => isEvent(i) && i.type === 'error') <
+        items.indexOf('after'), 'the error comes before the next message')
+})
+
+test('files: stream mode errors the stream when input ends', async t => {
+    const { writer, readable } = streamLink()
+    const sending = sendFile(writer, new Blob([randomBytes(prng(15),
+        FRAME * 4)]), {
+        name: 'cut',
+        onProgress: () => { writer.close().catch(() => {}) }
+    }).catch(() => {})
+
+    const { streamError, items } = await drainStreams(readable)
+    await sending
+    const events = items.filter(isEvent)
+
+    t.ok(streamError instanceof Error, "the file's stream errors")
+    t.ok(events.some(e => e.type === 'error'), 'should emit error')
+    t.ok(!events.some(e => e.type === 'complete'), 'should not complete')
+})
+
 /**
  * An in-memory connection: what is written to `writer` comes out of
  * `receiveFiles()`. `out` resolves with everything that came out, once
@@ -317,6 +358,35 @@ function streamLink (opts?:ReceiveFilesOptions):{
         mode: 'stream'
     }))
     return { writer, readable }
+}
+
+/**
+ * Read `readable` to its end, and read every file stream it carries.
+ * `streamError` is the first error a file stream gave, if any.
+ */
+async function drainStreams (
+    readable:ReadableStream<Incoming|FileStreamEvent>
+):Promise<{
+    items:(Incoming|FileStreamEvent)[];
+    streamError:unknown;
+}> {
+    let streamError:unknown = null
+    const reads:Promise<unknown>[] = []
+    const items = await collect(readable.pipeThrough(
+        new TransformStream<Incoming|FileStreamEvent,
+            Incoming|FileStreamEvent>({
+            transform (item, controller) {
+                if (isEvent(item) && item.type === 'file') {
+                    reads.push(readAll(item.stream).catch(err => {
+                        streamError ??= err
+                    }))
+                }
+                controller.enqueue(item)
+            }
+        })
+    ))
+    await Promise.all(reads)
+    return { items, streamError }
 }
 
 async function readAll (
