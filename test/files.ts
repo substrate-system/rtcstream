@@ -351,6 +351,65 @@ test('files: stream mode errors the stream when input errors', async t => {
     t.equal(await fileRead, broken, "the file's stream errors too")
 })
 
+test('files: an unread file stream holds back later messages', async t => {
+    const size = FRAME * 32
+    const bytes = randomBytes(prng(17), size)
+    const { writer, readable } = streamLink()
+    const reader = readable.getReader()
+
+    // Proving that the chat is held back needs a point where nothing
+    // moves: the sender has made no progress for a while.
+    let sent = 0
+    let quiet:ReturnType<typeof setTimeout>|undefined
+    let onQuiet = () => {}
+    const stalled = new Promise<void>(resolve => { onQuiet = resolve })
+    const arm = () => {
+        clearTimeout(quiet)
+        quiet = setTimeout(onQuiet, 300)
+    }
+    arm()
+    const sending = sendFile(writer, new Blob([bytes]), {
+        name: 'big',
+        onProgress: n => {
+            sent = n
+            arm()
+        }
+    }).then(() => writer.write('chat'))
+
+    let stream:ReadableStream<Uint8Array>|null = null
+    let chat = false
+    let onChat = () => {}
+    const chatArrived = new Promise<void>(resolve => { onChat = resolve })
+    const reading = (async () => {
+        for (;;) {
+            const { done, value } = await reader.read()
+            if (done) return
+            if (value === 'chat') {
+                chat = true
+                onChat()
+            }
+            if (isEvent(value) && value.type === 'file') stream = value.stream
+        }
+    })()
+
+    try {
+        await stalled
+        t.ok(stream, 'the file started')
+        t.ok(!chat, 'the chat is not delivered while the stream is unread')
+        t.ok(sent < size, 'the sender is held back too')
+
+        const got = await readAll(stream!)
+        await chatArrived
+        t.ok(chat, 'the chat arrives once the stream is read')
+        t.ok(sameBytes(got, bytes), 'the file is intact')
+        await sending
+        await writer.close()
+        await reading
+    } finally {
+        clearTimeout(quiet)
+    }
+})
+
 /**
  * An in-memory connection: what is written to `writer` comes out of
  * `receiveFiles()`. `out` resolves with everything that came out, once

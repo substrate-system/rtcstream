@@ -303,11 +303,7 @@ export function receiveFiles (
         controller.enqueue({ type: 'error', id, reason })
     }
 
-    // `cancel` runs when the input errors (or the output is cancelled).
-    // TypeScript's DOM types do not list it yet.
-    const transformer:Transformer<Incoming, Out>&{
-        cancel (reason:unknown):void
-    } = {
+    const transformer:Transformer<Incoming, Out> = {
         transform (msg, controller) {
             if (typeof msg === 'string') {
                 const ctl = parseControl(msg)
@@ -397,15 +393,26 @@ export function receiveFiles (
             for (const id of [...active.keys()]) {
                 fail(id, 'the input ended before the file did', controller)
             }
-        },
-
-        cancel (reason) {
-            for (const file of active.values()) file.sink?.error(reason)
-            active.clear()
         }
     }
 
-    return new TransformStream<Incoming, Out>(transformer)
+    const inner = new TransformStream<Incoming, Out>(transformer)
+    if (!streaming) return inner
+
+    // When the input errors, the pipe aborts the writable. Error every
+    // unfinished file's stream then. A wrapper does this, because not
+    // every runtime calls a transformer's `cancel`.
+    const writer = inner.writable.getWriter()
+    const writable = new WritableStream<Incoming>({
+        write: msg => writer.write(msg),
+        close: () => writer.close(),
+        abort: reason => {
+            for (const file of active.values()) file.sink?.error(reason)
+            active.clear()
+            return writer.abort(reason)
+        }
+    })
+    return { readable: inner.readable, writable }
 }
 
 function isFrame (msg:Uint8Array):boolean {
