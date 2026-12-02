@@ -43,11 +43,11 @@ Notes:
       `BroadcastChannel`, is read from `fromBroadcastChannel` on
       another channel with the same name as the original followed by a
       `127.0.0.1` copy
-- [ ] With the opt-out, only the original arrives
+- [x] With the opt-out, only the original arrives
 - [ ] A candidate without a `.local` host, and a `null` candidate, get
       no copy
 - [ ] A candidate that `filter` drops produces no copy
-- [ ] The existing `fromBroadcastChannel` connect tests pass without
+- [x] The existing `fromBroadcastChannel` connect tests pass without
       the `loopback()` helper
-- [ ] The README documents the default and the opt-out with an example
+- [x] The README documents the default and the opt-out with an example
       that type-checks, and the glossary has "Loopback candidate"

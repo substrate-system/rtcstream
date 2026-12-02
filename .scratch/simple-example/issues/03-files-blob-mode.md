@@ -67,7 +67,7 @@ Notes:
 - [ ] Aborting through `signal` makes `sendFile` reject with the
       signal's reason, and the receiver emits `error` for that file
 - [ ] An input that ends mid-file emits `error` for the unfinished file
-- [ ] A file and a chat string sent over a real `connect()` pair both
+- [x] A file and a chat string sent over a real `connect()` pair both
       arrive intact
-- [ ] `test/cjs.cjs` loads the `/files` CJS entry, and the README
+- [x] `test/cjs.cjs` loads the `/files` CJS entry, and the README
       documents every export with an example that type-checks
