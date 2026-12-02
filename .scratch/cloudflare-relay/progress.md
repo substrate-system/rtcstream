@@ -10,7 +10,10 @@ Started: 2026-12-02T18:11:50.298Z
   branch: rtcstream--cloudflare-relay-02-relay-worker
   exit: 0
   completed: 2026-12-02T18:26:20.196Z
-- [ ] 03-relay-limits.md
+- [x] 03-relay-limits.md
+  branch: rtcstream--cloudflare-relay-03-relay-limits
+  exit: 0
+  completed: 2026-12-02T18:33:55.295Z
 - [ ] 04-ice-server-endpoint.md
 - [ ] 05-demo-over-relay.md
 - [ ] 06-deploy-and-verify.md

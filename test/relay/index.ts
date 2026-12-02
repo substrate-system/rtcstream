@@ -7,6 +7,7 @@ import { test } from '@substrate-system/tapzero'
 import { connect, finish } from '#rtc'
 import { fromWebSocket } from '../../src/signaling.js'
 import { loopback } from '../helpers.js'
+import { CLOSE } from '../../relay/src/close-codes.js'
 
 declare const RELAY_URL:string
 declare const TURN_RELAY_URL:string
@@ -233,6 +234,86 @@ test('the TURN key id and API token never leave the relay', async t => {
         t.ok(!text.includes(TURN_API_TOKEN),
             `the API token is not in the response (${origin})`)
     }
+})
+
+/**
+ * Resolve with the close code once the socket closes.
+ */
+function closed (ws:WebSocket):Promise<number> {
+    return new Promise(resolve => {
+        ws.addEventListener('close', ev => resolve(ev.code), {
+            once: true
+        })
+    })
+}
+
+test('a third socket is told the room is full', async t => {
+    const name = room('full')
+    const a = await open(socket(name))
+    const b = await open(socket(name))
+    const inA = inbox(a)
+    const inB = inbox(b)
+
+    const third = socket(name)
+    t.equal(await closed(third), CLOSE.ROOM_FULL,
+        'the third socket closes with the room-full code')
+
+    a.send('still here')
+    t.equal(await inB.next(), 'still here', 'b still reads a')
+    b.send('me too')
+    t.equal(await inA.next(), 'me too', 'a still reads b')
+
+    a.close()
+    b.close()
+})
+
+test('a message over the size cap closes the sender', async t => {
+    const name = room('size')
+    const a = await open(socket(name))
+    const b = await open(socket(name))
+    const inB = inbox(b)
+
+    // A message at the cap still goes through.
+    const atCap = 'x'.repeat(16 * 1024)
+    a.send(atCap)
+    t.equal((await inB.next()).length, atCap.length,
+        'a message at the cap is forwarded')
+
+    const aClosed = closed(a)
+    a.send(atCap + 'x')
+    t.equal(await aClosed, CLOSE.TOO_LARGE,
+        'the sender closes with the size code')
+
+    b.close()
+})
+
+test('sending faster than the rate cap closes the sender', async t => {
+    const name = room('rate')
+    const a = await open(socket(name))
+    const b = await open(socket(name))
+
+    // The cap is 100 messages in 10 seconds. A burst of 101 is over.
+    const aClosed = closed(a)
+    for (let i = 0; i < 101; i++) a.send('candidate ' + i)
+    t.equal(await aClosed, CLOSE.RATE_LIMITED,
+        'the sender closes with the rate code')
+
+    b.close()
+})
+
+test('a bad room name cannot join', async t => {
+    const tooLong = 'r'.repeat(65)
+    t.equal(await closed(socket(tooLong)), CLOSE.BAD_ROOM,
+        'a name over 64 characters is closed with the bad-room code')
+
+    t.equal(await closed(socket('bad.room')), CLOSE.BAD_ROOM,
+        'a name with a disallowed character is closed')
+
+    // The longest allowed name still joins.
+    const longest = room('long')
+    const ok = await open(socket(longest + 'r'.repeat(64 - longest.length)))
+    t.ok(ok, 'a 64-character name joins')
+    ok.close()
 })
 
 test('all done', () => {

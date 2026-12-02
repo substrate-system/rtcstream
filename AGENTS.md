@@ -188,6 +188,17 @@ shares one copy of `index`. `npm run test:cjs` checks this against
 - npm blocks workerd's postinstall script (`allowScripts`), but the
   platform binary arrives as an optional dependency and works without
   it.
+- Do not add named exports to `relay/src/index.ts` other than the
+  default handler and Durable Object classes: workerd treats each
+  named export of the main module as an entrypoint. Shared values
+  (close codes) live in `relay/src/close-codes.ts`, which has no
+  Workers types, so tests and the demo import it directly.
+- The relay refuses a socket by accepting it and closing it with a
+  4000-range code (`refuse()`), because a browser cannot read the
+  status of a refused upgrade. Per-socket state, such as the rate
+  window, lives in the socket's attachment so it survives
+  hibernation. Limits and codes are listed in `relay/README.md`;
+  keep it in step with the code.
 
 ## Demo (`example/`)
 

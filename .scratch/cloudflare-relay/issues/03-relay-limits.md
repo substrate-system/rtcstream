@@ -31,13 +31,13 @@ Notes:
 - The origin allowlist stops browsers on other sites, not scripted
   clients. These caps are what bound abuse from scripted clients.
 
-- [ ] A third socket in a room that already has two is closed with the
+- [x] A third socket in a room that already has two is closed with the
       room-full close code, and the two existing sockets keep
       exchanging messages
 - [ ] A message over the size cap closes the sending socket with the
       size close code
-- [ ] Sending faster than the rate cap closes the sending socket with
+- [x] Sending faster than the rate cap closes the sending socket with
       the rate close code
-- [ ] A room name that is too long, or uses a disallowed character,
+- [x] A room name that is too long, or uses a disallowed character,
       cannot join
-- [ ] The relay README section lists every limit and close code
+- [x] The relay README section lists every limit and close code
