@@ -227,6 +227,20 @@ test('a message over the size cap closes the sender', async t => {
     b.close()
 })
 
+test('sending faster than the rate cap closes the sender', async t => {
+    const name = room('rate')
+    const a = await open(socket(name))
+    const b = await open(socket(name))
+
+    // The cap is 100 messages in 10 seconds. A burst of 101 is over.
+    const aClosed = closed(a)
+    for (let i = 0; i < 101; i++) a.send('candidate ' + i)
+    t.equal(await aClosed, CLOSE.RATE_LIMITED,
+        'the sender closes with the rate code')
+
+    b.close()
+})
+
 test('all done', () => {
     finish()
 })

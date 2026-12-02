@@ -23,6 +23,22 @@ const ROOM_CAPACITY = 2
  */
 const MAX_MESSAGE_BYTES = 16 * 1024
 
+/**
+ * Most messages one socket may send in one rate window. Setting up a
+ * connection takes a hello, a description and a few dozen candidates.
+ */
+const RATE_LIMIT = 100
+const RATE_WINDOW_MS = 10_000
+
+/**
+ * A socket's rate window, kept in its attachment so it survives
+ * hibernation.
+ */
+interface RateWindow {
+    start:number;
+    count:number;
+}
+
 export interface Env {
     ROOMS:DurableObjectNamespace<Room>;
     /** Comma-separated origins that may connect. */
@@ -77,6 +93,21 @@ function byteLength (message:string|ArrayBuffer):number {
 }
 
 /**
+ * Count one message against the socket's rate window. False when the
+ * socket is over the cap.
+ */
+function withinRate (ws:WebSocket):boolean {
+    const now = Date.now()
+    const prev = ws.deserializeAttachment() as RateWindow|null
+    const win:RateWindow = (!prev || now - prev.start >= RATE_WINDOW_MS) ?
+        { start: now, count: 0 } :
+        prev
+    win.count++
+    ws.serializeAttachment(win)
+    return win.count <= RATE_LIMIT
+}
+
+/**
  * Close a socket, ignoring a socket that is already closing.
  */
 function close (ws:WebSocket, code:number, reason:string):void {
@@ -107,6 +138,9 @@ export class Room extends DurableObject<Env> {
     ):Promise<void> {
         if (byteLength(message) > MAX_MESSAGE_BYTES) {
             return close(ws, CLOSE.TOO_LARGE, 'message too large')
+        }
+        if (!withinRate(ws)) {
+            return close(ws, CLOSE.RATE_LIMITED, 'too many messages')
         }
 
         // Signal messages are JSON text. Binary frames are not part of
