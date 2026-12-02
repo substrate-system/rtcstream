@@ -111,7 +111,10 @@ shares one copy of `index`. `npm run test:cjs` checks this against
   `test/cjs.cjs`.
 - Adapter tests live in `test/adapters.ts`. Wrap an adapter's pair in
   `loopback()` from `test/helpers.ts` before passing it to `connect()`
-  (the mDNS loopback copy). `BroadcastChannel` and `MessageChannel`
+  (the mDNS loopback copy). `fromBroadcastChannel` adds that copy
+  itself (option `loopback`, default true), so its tests pass it to
+  `connect()` bare; with `loopback: false`, headless Chromium on macOS
+  fails to connect. `BroadcastChannel` and `MessageChannel`
   also work in Node, so these tests run in every suite. Close ports and
   channels at the end of a test, or Node will not exit.
 - Shared test helpers (`roundTrip`, `closeBoth`, `tap`, `loopback`)
