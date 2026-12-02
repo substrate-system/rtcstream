@@ -137,6 +137,18 @@ test('a sender does not get its own message back', async t => {
     b.close()
 })
 
+test('an upgrade from a disallowed origin is refused', async t => {
+    const ws = socket(room('origin'), 'https://elsewhere.example')
+    const outcome = await new Promise<string>(resolve => {
+        ws.addEventListener('open', () => resolve('open'), { once: true })
+        ws.addEventListener('error', () => resolve('refused'), {
+            once: true
+        })
+    })
+    t.equal(outcome, 'refused', 'the socket never opens')
+    ws.close()
+})
+
 test('all done', () => {
     finish()
 })
