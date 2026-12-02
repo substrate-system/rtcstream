@@ -10,7 +10,7 @@ out, each with its own application close code.
 from ticket 02, the relay README section (in `README.md` or
 `relay/README.md`, whichever ticket 02 set up)
 
-**Status:** ready-for-agent
+**Status:** done
 
 Notes:
 
@@ -34,7 +34,7 @@ Notes:
 - [x] A third socket in a room that already has two is closed with the
       room-full close code, and the two existing sockets keep
       exchanging messages
-- [ ] A message over the size cap closes the sending socket with the
+- [x] A message over the size cap closes the sending socket with the
       size close code
 - [x] Sending faster than the rate cap closes the sending socket with
       the rate close code
