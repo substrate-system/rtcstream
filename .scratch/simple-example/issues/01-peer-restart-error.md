@@ -16,7 +16,7 @@ every `hello` is still ignored.
 `ADR-004-nonce-role-selection.md`, `INDEX.md`), `docs/GLOSSARY.md`
 ("Signaling and negotiation": "Peer restart")
 
-**Status:** ready-for-agent
+**Status:** done
 
 Notes:
 
@@ -38,17 +38,17 @@ Notes:
 - Use `tap()` to inject a `hello` into one side's readable. Wait on
   promises, never sleep.
 
-- [ ] Injecting a `hello` with a new nonce after roles settle and
+- [x] Injecting a `hello` with a new nonce after roles settle and
       before open makes `connect()` reject with an error whose `name`
       is `PeerRestartError`
-- [ ] After that rejection, the rejecting side's peer connection is
+- [x] After that rejection, the rejecting side's peer connection is
       closed
-- [ ] Injecting a `hello` that repeats the settled remote nonce before
+- [x] Injecting a `hello` that repeats the settled remote nonce before
       open does not reject, and both sides open
-- [ ] With explicit `polite` on both sides, an injected `hello` does
+- [x] With explicit `polite` on both sides, an injected `hello` does
       not reject, and both sides open
-- [ ] The existing test "a hello after open gets no reply" still passes
-- [ ] The README documents `PeerRestartError` with an example that
+- [x] The existing test "a hello after open gets no reply" still passes
+- [x] The README documents `PeerRestartError` with an example that
       type-checks against the source
-- [ ] ADR-009 exists and is in the index, ADR-004 points to it, and the
+- [x] ADR-009 exists and is in the index, ADR-004 points to it, and the
       glossary has "Peer restart"

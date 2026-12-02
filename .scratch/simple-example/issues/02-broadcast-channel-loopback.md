@@ -11,7 +11,7 @@ option on its own options type), `test/adapters.ts`, `README.md`
 (`fromBroadcastChannel` section), `docs/GLOSSARY.md` ("Loopback
 candidate")
 
-**Status:** ready-for-agent
+**Status:** done
 
 Notes:
 
@@ -39,14 +39,14 @@ Notes:
 - Close every `BroadcastChannel` at the end of each test, or Node will
   not exit.
 
-- [ ] A `candidate` message with a `.local` host, posted into one
+- [x] A `candidate` message with a `.local` host, posted into one
       `BroadcastChannel`, is read from `fromBroadcastChannel` on
       another channel with the same name as the original followed by a
       `127.0.0.1` copy
 - [x] With the opt-out, only the original arrives
-- [ ] A candidate without a `.local` host, and a `null` candidate, get
+- [x] A candidate without a `.local` host, and a `null` candidate, get
       no copy
-- [ ] A candidate that `filter` drops produces no copy
+- [x] A candidate that `filter` drops produces no copy
 - [x] The existing `fromBroadcastChannel` connect tests pass without
       the `loopback()` helper
 - [x] The README documents the default and the opt-out with an example

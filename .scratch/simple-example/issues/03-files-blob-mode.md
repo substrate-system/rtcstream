@@ -16,7 +16,7 @@ only), new `test/files.ts`, `test/index.ts` (import above `all done`),
 `rtcstream/files` section), `docs/GLOSSARY.md` ("File transfer", "File
 event")
 
-**Status:** ready-for-agent
+**Status:** done
 
 Notes:
 
@@ -52,21 +52,21 @@ Notes:
   Test the public surface only. The one exception is building an app
   message by hand to check that it passes through.
 
-- [ ] Files of 0 bytes, 1 byte, exactly one frame, one frame plus one
+- [x] Files of 0 bytes, 1 byte, exactly one frame, one frame plus one
       byte, and many frames arrive byte-for-byte as a `Blob` with the
       sent MIME type and name
-- [ ] The last `progress` event and the last `onProgress` call both
+- [x] The last `progress` event and the last `onProgress` call both
       equal the file size
-- [ ] Two files sent at once through one writer both arrive intact
-- [ ] Chat strings, app JSON and unmarked binary written between file
+- [x] Two files sent at once through one writer both arrive intact
+- [x] Chat strings, app JSON and unmarked binary written between file
       traffic come out unchanged and in order
-- [ ] A start message declaring a size over `maxFileSize` gives
+- [x] A start message declaring a size over `maxFileSize` gives
       `error` for that file and no `complete`
-- [ ] A file whose bytes go over the declared size gives `error`, and
+- [x] A file whose bytes go over the declared size gives `error`, and
       its extra frames do not pass through
-- [ ] Aborting through `signal` makes `sendFile` reject with the
+- [x] Aborting through `signal` makes `sendFile` reject with the
       signal's reason, and the receiver emits `error` for that file
-- [ ] An input that ends mid-file emits `error` for the unfinished file
+- [x] An input that ends mid-file emits `error` for the unfinished file
 - [x] A file and a chat string sent over a real `connect()` pair both
       arrive intact
 - [x] `test/cjs.cjs` loads the `/files` CJS entry, and the README
