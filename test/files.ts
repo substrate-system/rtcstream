@@ -319,6 +319,38 @@ test('files: stream mode errors the stream when input ends', async t => {
     t.ok(!events.some(e => e.type === 'complete'), 'should not complete')
 })
 
+test('files: stream mode errors the stream when input errors', async t => {
+    const ts = new TransformStream<Incoming, Incoming>()
+    const writer = ts.writable.getWriter()
+    const reader = ts.readable.pipeThrough(receiveFiles({ mode: 'stream' }))
+        .getReader()
+    const broken = new Error('connection lost')
+    const sending = sendFile(writer, new Blob([randomBytes(prng(16),
+        FRAME * 4)]), {
+        name: 'broken',
+        onProgress: () => { writer.abort(broken).catch(() => {}) }
+    }).catch(() => {})
+
+    let fileRead:Promise<unknown>|null = null
+    let outputError:unknown = null
+    try {
+        for (;;) {
+            const { done, value } = await reader.read()
+            if (done) break
+            if (isEvent(value) && value.type === 'file') {
+                fileRead = readAll(value.stream).then(() => null, e => e)
+            }
+        }
+    } catch (err) {
+        outputError = err
+    }
+    await sending
+
+    t.equal(outputError, broken, 'the output errors with the input error')
+    t.ok(fileRead, 'the file started')
+    t.equal(await fileRead, broken, "the file's stream errors too")
+})
+
 /**
  * An in-memory connection: what is written to `writer` comes out of
  * `receiveFiles()`. `out` resolves with everything that came out, once
