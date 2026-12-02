@@ -229,3 +229,33 @@ function arrived (target:MessagePort|BroadcastChannel):Promise<void> {
         target.addEventListener('message', () => resolve(), { once: true })
     })
 }
+
+const LOCAL_LINE = 'candidate:1 1 udp 2122260223 ' +
+    '9b36eaac-bb2e-49bb-bb78-21c41c499900.local 54321 typ host'
+
+function candidate (line:string):SignalMessage {
+    return {
+        type: 'candidate',
+        candidate: { candidate: line, sdpMid: '0', sdpMLineIndex: 0 }
+    }
+}
+
+test('fromBroadcastChannel adds a loopback copy of a .local candidate',
+    async t => {
+        const name = 'rtcstream-loopback-' + Math.random()
+        const sender = new BroadcastChannel(name)
+        const bc = new BroadcastChannel(name)
+        const reader = fromBroadcastChannel(bc).readable.getReader()
+        sender.postMessage(candidate(LOCAL_LINE))
+        t.deepEqual((await reader.read()).value, candidate(LOCAL_LINE),
+            'the original arrives first')
+        t.deepEqual(
+            (await reader.read()).value,
+            candidate('candidate:1 1 udp 2122260223 ' +
+                '127.0.0.1 54321 typ host'),
+            'then a 127.0.0.1 copy'
+        )
+        await reader.cancel()
+        sender.close()
+        bc.close()
+    })

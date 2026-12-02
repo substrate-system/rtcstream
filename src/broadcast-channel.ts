@@ -14,8 +14,22 @@
 import {
     type AdapterOptions,
     type Signaling,
+    type SignalMessage,
     fromCallbacks
 } from './signaling.js'
+
+/**
+ * Options for `fromBroadcastChannel`: the shared adapter options, plus
+ * `loopback`. A `BroadcastChannel` peer is always on the same machine,
+ * so by default each incoming `.local` host candidate is followed by a
+ * copy with the host replaced by `127.0.0.1`, for machines that cannot
+ * resolve their own mDNS names. Set `loopback` to false to turn the
+ * copy off, for example when the app rewrites candidates itself.
+ */
+export interface BroadcastChannelOptions<T = unknown>
+    extends AdapterOptions<T> {
+    loopback?:boolean;
+}
 
 /**
  * Signaling over a `BroadcastChannel` (structured clone). Every other
@@ -24,9 +38,9 @@ import {
  */
 export function fromBroadcastChannel<T = unknown> (
     bc:BroadcastChannel,
-    opts?:AdapterOptions<T>
+    opts:BroadcastChannelOptions<T> = {}
 ):Signaling {
-    return fromCallbacks<T>({
+    const signaling = fromCallbacks<T>({
         send: data => bc.postMessage(data),
         onMessage: onData => {
             const listener = (ev:MessageEvent) => onData(ev.data)
@@ -34,4 +48,35 @@ export function fromBroadcastChannel<T = unknown> (
             return () => bc.removeEventListener('message', listener)
         }
     }, opts)
+    if (opts.loopback === false) return signaling
+
+    // after decode and filter, so a dropped message gets no copy
+    const readable = signaling.readable.pipeThrough(
+        new TransformStream<SignalMessage, SignalMessage>({
+            transform (msg, controller) {
+                controller.enqueue(msg)
+                const copy = loopbackCopy(msg)
+                if (copy) controller.enqueue(copy)
+            }
+        })
+    )
+    return { readable, writable: signaling.writable }
+}
+
+/**
+ * A copy of a `.local` host candidate message with the host replaced
+ * by `127.0.0.1`, or null for any other message.
+ */
+function loopbackCopy (msg:SignalMessage):SignalMessage|null {
+    if (msg?.type !== 'candidate' || !msg.candidate) return null
+    const line = msg.candidate.candidate
+    const host = line?.match(/\S+\.local\b/)
+    if (!line || !host) return null
+    return {
+        type: 'candidate',
+        candidate: {
+            ...msg.candidate,
+            candidate: line.replace(host[0], '127.0.0.1')
+        }
+    }
 }
