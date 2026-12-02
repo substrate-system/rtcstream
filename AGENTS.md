@@ -96,6 +96,13 @@ shares one copy of `index`. `npm run test:cjs` checks this against
   (`decode`, then `filter` on the decoded value). It subscribes in the
   readable's `start()`, so listening begins when the adapter is
   created. New adapters should wrap `fromCallbacks` too.
+- `fromBroadcastChannel` lives in `src/broadcast-channel.ts` (the
+  `/broadcast-channel` subpath), not in `src/signaling.ts`, because it
+  only reaches same-profile tabs and is meant for tests. No other `src`
+  module may import it. `test/bundle.mjs` bundles `src/index.ts` and
+  `src/signaling.ts` and fails if either pulls it (or
+  `node-datachannel`) in. A new subpath also needs a line in
+  `test/cjs.cjs`.
 - Adapter tests live in `test/adapters.ts`. Wrap an adapter's pair in
   `loopback()` from `test/helpers.ts` before passing it to `connect()`
   (the mDNS loopback copy). `BroadcastChannel` and `MessageChannel`
