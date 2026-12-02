@@ -199,6 +199,10 @@ shares one copy of `index`. `npm run test:cjs` checks this against
   named export of the main module as an entrypoint. Shared values
   (close codes) live in `relay/src/close-codes.ts`, which has no
   Workers types, so tests and the demo import it directly.
+- The relay's fetch handler routes on the `Upgrade` header first:
+  every WebSocket upgrade is a room join, so a room may share a name
+  with an HTTP route (`/ice-servers`). Add HTTP routes on the
+  non-upgrade branch.
 - The relay refuses a socket by accepting it and closing it with a
   4000-range code (`refuse()`), because a browser cannot read the
   status of a refused upgrade. Per-socket state, such as the rate
@@ -229,6 +233,12 @@ shares one copy of `index`. `npm run test:cjs` checks this against
   signaling `filter` and marks the socket as admitted (a refused
   socket fires `open` too). A socket that closes before open aborts
   the attempt, and its close code picks the status.
+- `vite.config.js` refuses a non-`development` build without
+  `VITE_RELAY_URL`, so `npm run build-example` needs it set (any URL
+  works for a local check).
+- Each `/ice-servers` request makes the relay ask Cloudflare for a new
+  TURN credential, so the demo reuses its ICE server list across
+  attempts instead of fetching per retry.
 - No automated tests cover the demo (the test seams are the package
   surface). To check it end to end, run `npm start` with
   `BROWSER=none` (or the relay and Vite by hand) and drive Playwright
