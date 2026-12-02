@@ -595,7 +595,9 @@ This runs the relay with `wrangler dev` on port 8787 and the demo with
 Vite on port 8888, and stops both when it exits. The demo reads the
 relay's URL from `VITE_RELAY_URL` (default `http://localhost:8787`).
 The GitHub Pages build sets it from the `RELAY_URL` repository
-variable. Deploy the relay with `npm run deploy:relay`; see
+variable. A staging or production build (`npm run build-example`)
+fails when it is not set, so the public demo never points at
+localhost. Deploy the relay with `npm run deploy:relay`; see
 [`relay/README.md`](./relay/README.md) for its limits and secrets.
 
 ## Develop

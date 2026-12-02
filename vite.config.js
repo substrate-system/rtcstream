@@ -1,10 +1,24 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import preact from '@preact/preset-vite'
 import browserslist from 'browserslist'
 import { browserslistToTargets } from 'lightningcss'
 
 // https://vitejs.dev/config/
-export default defineConfig({
+export default defineConfig(({ command, mode }) => {
+    // A staging or production build is the public demo. Without the
+    // deployed relay's URL it would fall back to the local Wrangler
+    // address, which no visitor can reach, so refuse to build.
+    const env = loadEnv(mode, process.cwd(), 'VITE_')
+    if (command === 'build' && mode !== 'development' &&
+        !env.VITE_RELAY_URL) {
+        throw new Error('VITE_RELAY_URL must be set for a ' + mode +
+            ' build (the deployed relay, `npm run deploy:relay`)')
+    }
+
+    return config
+})
+
+const config = {
     define: {
         global: 'globalThis'
     },
@@ -41,4 +55,4 @@ export default defineConfig({
         emptyOutDir: true,
         sourcemap: 'inline'
     }
-})
+}
