@@ -58,13 +58,13 @@ Notes:
   Playwright check from `AGENTS.md` ("Demo"), but with separate browser
   contexts instead of one context, against a local relay and Vite.
 
-- [ ] Two pages in separate Playwright browser contexts on the same
+- [x] Two pages in separate Playwright browser contexts on the same
       room both reach the open status and exchange a chat message
-- [ ] A page in a third context on that room shows the room-full status
-- [ ] Reloading one of the two pages reconnects it to the other
-- [ ] With the relay stopped, the page shows an error and keeps
+- [x] A page in a third context on that room shows the room-full status
+- [x] Reloading one of the two pages reconnects it to the other
+- [x] With the relay stopped, the page shows an error and keeps
       retrying; once the relay is back, the pages connect
-- [ ] `npm start` brings up the relay and Vite, and exiting it stops
+- [x] `npm start` brings up the relay and Vite, and exiting it stops
       both
-- [ ] The example contains no reference to `BroadcastChannel` or
+- [x] The example contains no reference to `BroadcastChannel` or
       `fromBroadcastChannel`
