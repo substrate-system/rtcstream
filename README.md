@@ -566,11 +566,19 @@ it overrides the default.
 
 [substrate-system.github.io/rtcstream](https://substrate-system.github.io/rtcstream/)
 
-A chat and file-transfer app between two tabs on the same origin, with
-signaling over `BroadcastChannel`. The URL hash is the room name, for
-example `#lobby`. **A room holds two tabs.** Open the demo in two tabs
-with the same hash to connect them. When one tab closes, the other
-waits for the next tab to join.
+A chat and file-transfer app between two pages, in any two browsers on
+any two devices. The URL hash is the room name, for example `#lobby`
+(1 to 64 letters, digits, `-` or `_`). **A room holds two pages.** Open
+the demo with the same hash in two browsers, or on two machines, to
+connect them. A third page sees that the room is full. When one page
+leaves, the other waits for the next page to join.
+
+A small Cloudflare Worker, the relay ([`relay/`](./relay/)), introduces
+the two pages. Each page opens a WebSocket to its room on the relay and
+signals with `fromWebSocket`. The relay also hands out ICE servers:
+Cloudflare STUN, and short-lived Cloudflare TURN credentials. After
+that, chat and files go directly between the pages over WebRTC, through
+TURN only when there is no direct path.
 
 Files are piped through `chunk()` into framed binary messages, and
 reassembled on the receiving side with
@@ -583,6 +591,13 @@ To run it locally:
 npm start
 ```
 
+This runs the relay with `wrangler dev` on port 8787 and the demo with
+Vite on port 8888, and stops both when it exits. The demo reads the
+relay's URL from `VITE_RELAY_URL` (default `http://localhost:8787`).
+The GitHub Pages build sets it from the `RELAY_URL` repository
+variable. Deploy the relay with `npm run deploy:relay`; see
+[`relay/README.md`](./relay/README.md) for its limits and secrets.
+
 ## Develop
 
 ```sh
@@ -590,7 +605,8 @@ npm test
 ```
 
 Runs the suite in Node (with `node-datachannel`) and in Chromium, then
-a cross-runtime test between a Node peer and a browser peer.
+a cross-runtime test between a Node peer and a browser peer, then the
+relay tests in Miniflare.
 
 ## See Also
 
