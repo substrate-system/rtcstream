@@ -290,3 +290,26 @@ test('fromBroadcastChannel with loopback: false adds no copy', async t => {
     const got = await readAll([candidate(LOCAL_LINE)], { loopback: false })
     t.deepEqual(got, [candidate(LOCAL_LINE)], 'only the original arrives')
 })
+
+test('fromBroadcastChannel copies only .local candidates', async t => {
+    const ipLine = 'candidate:2 1 udp 2122260223 ' +
+        '192.168.1.20 54321 typ host'
+    const end:SignalMessage = { type: 'candidate', candidate: null }
+    const got = await readAll([candidate(ipLine), end])
+    t.deepEqual(got, [candidate(ipLine), end],
+        'a non-.local candidate and a null candidate get no copy')
+})
+
+test('fromBroadcastChannel makes no copy of a filtered message',
+    async t => {
+        // drops .local candidates, so a copy made before the filter
+        // (with a 127.0.0.1 host) would get through
+        const got = await readAll([candidate(LOCAL_LINE)], {
+            filter: msg => {
+                const m = msg as SignalMessage
+                return !(m.type === 'candidate' &&
+                    m.candidate?.candidate?.includes('.local'))
+            }
+        })
+        t.deepEqual(got, [], 'neither the original nor a copy arrives')
+    })
