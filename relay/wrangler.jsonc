@@ -1,5 +1,5 @@
-// The relay: a Worker that joins two WebSocket peers in a room. See the
-// "Relay" section of the README.
+// The relay: a Worker that joins WebSocket peers in a room. See
+// `src/index.ts`.
 {
     "$schema": "../node_modules/wrangler/config-schema.json",
     "name": "rtcstream-relay",

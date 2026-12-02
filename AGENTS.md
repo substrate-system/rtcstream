@@ -144,6 +144,28 @@ shares one copy of `index`. `npm run test:cjs` checks this against
 - `connect({signal})` keeps one `abort` listener whose action
   (`onAbort`) changes per phase: tie-break, waiting for open, open.
   `unlock()` removes it along with the signaling locks.
+## Relay Worker (`relay/`)
+
+- `relay/` is a Cloudflare Worker for the demo's signaling: one
+  Durable Object per room, Hibernation API. It has its own
+  `wrangler.jsonc` and `tsconfig.json` (Workers types). The root
+  tsconfig must not include `relay/`, and the relay never ships in
+  the package. Type check it with `npx tsc -p relay`.
+- `npm run test:relay` runs `test/relay/run.mjs`: wrangler's
+  `createTestHarness` starts the relay in Miniflare from
+  `relay/wrangler.jsonc` (its worker entries also take `vars` and
+  `secrets` overrides), then `test/relay/index.ts` runs in a Node
+  child with the relay's `ws://` URL injected as `RELAY_URL`.
+- Each relay test picks its own room with `room(name)`. Node's global
+  `WebSocket` takes `{headers: {Origin}}` as its second argument, so
+  tests send an allowed origin (or a disallowed one) the way a browser
+  would. Read raw sockets through `inbox()` so no message is missed.
+- To prove a relay test can fail, break the relay on purpose (for
+  example, echo to the sender), watch the test go red, then revert.
+- npm blocks workerd's postinstall script (`allowScripts`), but the
+  platform binary arrives as an optional dependency and works without
+  it.
+
 ## Demo (`example/`)
 
 - Vite serves `example/` (root) and builds into `public/`. The demo
