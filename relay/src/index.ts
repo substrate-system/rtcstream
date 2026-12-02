@@ -9,6 +9,13 @@
  * WebSocket Hibernation API, so an idle room costs nothing.
  */
 import { DurableObject } from 'cloudflare:workers'
+import { CLOSE } from './close-codes.js'
+
+// Module-level constants stay unexported: workerd treats every named
+// export of the main module as an entrypoint.
+
+/** Sockets per room. */
+const ROOM_CAPACITY = 2
 
 export interface Env {
     ROOMS:DurableObjectNamespace<Room>;
@@ -46,11 +53,26 @@ function allowedOrigins (env:Env):Set<string> {
 }
 
 /**
+ * Accept a socket and close it at once with an application close code.
+ * A browser cannot read the HTTP status of a refused upgrade, but it
+ * can read a close code. The socket never joins a room.
+ */
+function refuse (code:number, reason:string):Response {
+    const [client, server] = Object.values(new WebSocketPair())
+    server.accept()
+    server.close(code, reason)
+    return new Response(null, { status: 101, webSocket: client })
+}
+
+/**
  * One room. Holds the room's sockets through the Hibernation API, so
  * the object can be evicted between messages without dropping them.
  */
 export class Room extends DurableObject<Env> {
     async fetch (_req:Request):Promise<Response> {
+        if (this.ctx.getWebSockets().length >= ROOM_CAPACITY) {
+            return refuse(CLOSE.ROOM_FULL, 'room full')
+        }
         const [client, server] = Object.values(new WebSocketPair())
         this.ctx.acceptWebSocket(server)
         return new Response(null, { status: 101, webSocket: client })

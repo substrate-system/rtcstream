@@ -7,6 +7,7 @@ import { test } from '@substrate-system/tapzero'
 import { connect, finish } from '#rtc'
 import { fromWebSocket } from '../../src/signaling.js'
 import { loopback } from '../helpers.js'
+import { CLOSE } from '../../relay/src/close-codes.js'
 
 declare const RELAY_URL:string
 
@@ -174,6 +175,37 @@ test('after a socket leaves, a new one joins the one that stayed',
         stays.close()
         joins.close()
     })
+
+/**
+ * Resolve with the close code once the socket closes.
+ */
+function closed (ws:WebSocket):Promise<number> {
+    return new Promise(resolve => {
+        ws.addEventListener('close', ev => resolve(ev.code), {
+            once: true
+        })
+    })
+}
+
+test('a third socket is told the room is full', async t => {
+    const name = room('full')
+    const a = await open(socket(name))
+    const b = await open(socket(name))
+    const inA = inbox(a)
+    const inB = inbox(b)
+
+    const third = socket(name)
+    t.equal(await closed(third), CLOSE.ROOM_FULL,
+        'the third socket closes with the room-full code')
+
+    a.send('still here')
+    t.equal(await inB.next(), 'still here', 'b still reads a')
+    b.send('me too')
+    t.equal(await inA.next(), 'me too', 'a still reads b')
+
+    a.close()
+    b.close()
+})
 
 test('all done', () => {
     finish()
