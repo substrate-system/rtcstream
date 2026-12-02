@@ -22,8 +22,9 @@ files in nested directories under `src/` are not entry points.
 | `.` | `src/index.ts` | Template placeholder `example()` | `@substrate-system/debug` | present (removed by ticket 01) |
 | `.` | `src/index.ts` | `fromDataChannel`, `connect`, public result and option types | none | planned (tickets 01, 02) |
 | `/signaling` | `src/signaling.ts` | Signal message types, `pair` | none | planned (ticket 02) |
-| `/signaling` | `src/signaling.ts` | `fromMessagePort`, `fromCallbacks`, `fromBroadcastChannel` | none | planned (ticket 07) |
+| `/signaling` | `src/signaling.ts` | `fromMessagePort`, `fromCallbacks` | none | planned (ticket 07) |
 | `/signaling` | `src/signaling.ts` | `fromWebSocket` | none | planned (ticket 08) |
+| `/broadcast-channel` | `src/broadcast-channel.ts` | `fromBroadcastChannel`, for tests and same-profile experiments | none | present (moved out of `/signaling`) |
 | `/util` | `src/util.ts` | `chunk` | none | planned (ticket 06) |
 | `/node` | `src/node.ts` | `connect` pre-wired with `node-datachannel`, re-exported `fromDataChannel` | `node-datachannel` | planned (ticket 02) |
 
@@ -35,6 +36,9 @@ These boundaries come from
 - `.`, `/signaling`, and `/util` import no runtime dependency.
 - Only `/node` imports `node-datachannel`, declared as an optional
   peerDependency.
+- No other `src` module imports `/broadcast-channel`, so `.` and
+  `/signaling` never pull it into a bundle. `test/bundle.mjs` checks
+  this.
 - Demo and test packages are devDependencies.
 
 The current `package.json` differs in two places:
