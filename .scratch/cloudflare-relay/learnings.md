@@ -376,3 +376,42 @@ Could not apply 42c9abc... relay: GET /ice-servers returns STUN plus short-lived
 ```
 
 ---
+<!-- redeye:entry ticket=cloudflare-relay:4 attempt=1 outcome=done -->
+## 2026-12-02 11:24 -- cloudflare-relay/04 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $0.51. Checked items: "With no TURN secrets set, the endpoint returns only the Cloudflare STUN entry", "With TURN secrets set and the credentials API stubbed, the endpoint returns the STUN entry plus the stubbed TURN entries", "The response carries a CORS header for an allowed origin, and none for a disallowed origin", "Neither the TURN key id nor the API token appears in any response body or header".
+
+### Agent notes
+# Notes: 04-ice-server-endpoint, attempt 2
+
+## Starting state
+- Attempt 1's commit (42c9abc, "relay: GET /ice-servers returns STUN
+  plus short-lived TURN") is already an ancestor of HEAD. It arrived
+  through the ticket 03 branch merge (wip -> this branch), which is
+  why attempt 1's own rebase conflicted: the same change was already
+  upstream, merged alongside 03's limit work.
+- Checked the merged relay/src/index.ts by hand: the /ice-servers
+  route, origin check, CORS headers, TURN call and 03's limits
+  (room-full, size, rate, bad room name) all sit together with no
+  conflict markers or lost code.
+
+## Verification (no code changes this attempt)
+- npm run test:relay: 27/27, including the four ICE checks (STUN
+  only, STUN + stubbed TURN, CORS allowed vs disallowed, no key id or
+  token in headers/body).
+- npm run lint: clean. npx tsc -p relay: clean.
+- npm test (full gate): every suite ends with "# ok" (node 173,
+  chromium 173, cjs 7, relay 27).
+
+## Carried over from attempt 1
+- The stub is a Node HTTP server plus a second harness with
+  `vars.TURN_API` and fake secrets. createTestHarness has no outbound
+  fetch hook, so this replaces the spec's "Miniflare outbound fetch
+  hook". The real API is never called.
+- The real generate-ice-servers request/response shape is unverified
+  (no web research allowed). Ticket 06 should confirm production
+  returns TURN entries.
+- TURN credential TTL: 2 hours, documented in relay/README.md with
+  the `wrangler secret put` commands.
+
+---
