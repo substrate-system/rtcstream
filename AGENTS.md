@@ -166,6 +166,23 @@ shares one copy of `index`. `npm run test:cjs` checks this against
 - `connect({signal})` keeps one `abort` listener whose action
   (`onAbort`) changes per phase: tie-break, waiting for open, open.
   `unlock()` removes it along with the signaling locks.
+## Files (`src/files.ts`)
+
+- `/files` imports only types from the main entry, so it adds no
+  runtime import. Its wire format is internal, but both peers must run
+  compatible versions; the README's "Wire format" section describes it.
+- Tests in `test/files.ts` mostly run without WebRTC: `sendFile` writes
+  into an in-memory `TransformStream` whose readable goes through
+  `receiveFiles()`. Read the output concurrently with sending, or the
+  writer stalls on backpressure.
+- To drive a misbehaving sender through the public API, pass a `Blob`
+  subclass whose `size` is smaller than its bytes (`ShortBlob`).
+- A failed file usually fails again later by another path (size
+  mismatch at `end`, unfinished at flush), so a test that only checks
+  for an `error` event can pass with the code under test removed.
+  Also assert when the error arrives (before the next app message, or
+  no `progress` past the declared size).
+
 ## Relay Worker (`relay/`)
 
 - `relay/` is a Cloudflare Worker for the demo's signaling: one
