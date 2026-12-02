@@ -410,6 +410,28 @@ test('files: an unread file stream holds back later messages', async t => {
     }
 })
 
+test('files: cancelling a file stream drops the file', async t => {
+    const { writer, readable } = streamLink()
+    const reader = readable.getReader()
+    const sending = sendFile(writer, new Blob([randomBytes(prng(18),
+        FRAME * 32)]), { name: 'unwanted' })
+        .then(() => writer.write('chat'))
+        .then(() => writer.close())
+
+    let chat = false
+    for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value === 'chat') chat = true
+        if (isEvent(value) && value.type === 'file') {
+            await value.stream.cancel()
+        }
+    }
+    await sending
+
+    t.ok(chat, 'later messages still arrive')
+})
+
 /**
  * An in-memory connection: what is written to `writer` comes out of
  * `receiveFiles()`. `out` resolves with everything that came out, once
