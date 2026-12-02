@@ -181,6 +181,30 @@ test('files: aborting through signal stops the transfer', async t => {
         items.indexOf('after'), 'the error comes before the next message')
 })
 
+test('files: aborting during the start write gives error', async t => {
+    // Nothing reads the output yet, so the start write waits on
+    // backpressure when the signal aborts.
+    const ts = new TransformStream<Incoming, Incoming>()
+    const writer = ts.writable.getWriter()
+    const ac = new AbortController()
+    const reason = new Error('stop')
+    const sending = sendFile(writer, new Blob([randomBytes(prng(12),
+        FRAME * 2)]), { name: 'early', signal: ac.signal })
+    ac.abort(reason)
+    const rejected = await sending.then(() => null, err => err)
+
+    const out = collect(ts.readable.pipeThrough(receiveFiles()))
+    await writer.write('after')
+    await writer.close()
+    const items = await out
+
+    t.equal(rejected, reason, "should reject with the signal's reason")
+    t.ok(items.findIndex(i => isEvent(i) && i.type === 'error') !== -1,
+        'receiver emits error')
+    t.ok(items.findIndex(i => isEvent(i) && i.type === 'error') <
+        items.indexOf('after'), 'the error comes before the next message')
+})
+
 test('files: an input that ends mid-file gives error', async t => {
     const ts = new TransformStream<Incoming, Incoming>()
     const writer = ts.writable.getWriter()

@@ -134,15 +134,15 @@ export async function sendFile (
     const name = opts.name ??
         (typeof (blob as File).name === 'string' ? (blob as File).name : '')
 
-    await send(writer, control({
-        [KEY]: 'start',
-        id,
-        name,
-        size: blob.size,
-        mime: blob.type
-    }), signal)
-
     try {
+        await send(writer, control({
+            [KEY]: 'start',
+            id,
+            name,
+            size: blob.size,
+            mime: blob.type
+        }), signal)
+
         let sent = 0
         for (let at = 0; at < blob.size; at += CHUNK_SIZE) {
             const piece = blob.slice(at, at + CHUNK_SIZE)
