@@ -6,9 +6,13 @@ import { S } from '@substrate-system/stream'
 import { SubstrateInput } from '@substrate-system/input'
 import { SubstrateButton } from '@substrate-system/button'
 import { connect, type Connection, type Outgoing } from '../src/index.js'
-import { type SignalMessage, type Signaling } from '../src/signaling.js'
-import { fromBroadcastChannel } from '../src/broadcast-channel.js'
+import {
+    type SignalMessage,
+    type Signaling,
+    fromWebSocket
+} from '../src/signaling.js'
 import { chunk } from '../src/util.js'
+import { CLOSE } from '../relay/src/close-codes.js'
 import { type Frame, CHUNK_SIZE, decode, frame } from './protocol.js'
 import {
     type Entry,
@@ -41,6 +45,13 @@ let nextKey = 0
 let nextFileId = 0
 
 const RETRY_MS = 2000
+// The relay's base URL. Local dev talks to `wrangler dev` (`npm start`).
+const RELAY_URL = (import.meta.env.VITE_RELAY_URL as string|undefined ||
+    'http://localhost:8787').replace(/\/+$/, '')
+// The relay's keepalive. It answers with a pong, and a socket that is
+// silent for too long can lose its slot in the room.
+const PING = JSON.stringify({ type: 'ping' })
+const PING_MS = 20_000
 // the most time to wait before rejoining after a restart
 const RESTART_MS = 1000
 
@@ -106,14 +117,16 @@ export const Example:FunctionComponent<ExampleProps> = function ({
         <header>
             <h1>rtcstream</h1>
             <p>
-                Chat and send files between two tabs over a WebRTC data
-                channel. The tabs find each other through a
-                BroadcastChannel, so no server is involved.
+                Chat and send files between two pages over a WebRTC data
+                channel. A small relay server introduces the two pages.
+                Then chat and files go directly between them, through a
+                TURN server only when there is no direct path.
             </p>
             <p>
                 Room: <code>${room}</code>. The room is the URL hash.
-                A room holds two tabs. Use a different hash, for example
-                <code>#my-room</code>, to start another room.
+                A room holds two pages, in any browsers on any devices.
+                Use a different hash, for example <code>#my-room</code>,
+                to start another room.
             </p>
             <${StatusLine} status=${status} errorText=${errorText} />
         </header>
@@ -182,28 +195,54 @@ function updateFile (key:number, patch:Partial<FileState>) {
 
 /**
  * Connect, read until the peer leaves, then wait for the next peer.
- * Each attempt gets its own `BroadcastChannel`, so no stale signaling
- * from an old connection is read by the new one. A failure before open
- * is shown, then the next attempt starts.
+ * Each attempt gets its ICE servers from the relay and its own
+ * WebSocket to the room, so no stale signaling from an old connection
+ * is read by the new one. A failure before open is shown, then the
+ * next attempt starts.
  */
 async function run () {
     for (;;) {
-        // the page is going away, so do not invite another tab
+        // the page is going away, so do not invite another page
         if (leaving) return
-        const bc = new BroadcastChannel('rtcstream:' + room)
         const current = attempt = new AbortController()
+        let ws:WebSocket|null = null
+        let ping:ReturnType<typeof setInterval>|undefined
         let opened = false
+        // how the relay socket closed, if it closed before open
+        const relay:{ closed:CloseEvent|null } = { closed: null }
 
         try {
+            const iceServers = await getIceServers(current.signal)
+            const socket = ws = new WebSocket(roomUrl(room))
+            socket.addEventListener('open', () => socket.send(PING))
+            socket.addEventListener('close', ev => {
+                if (opened) return
+                relay.closed = ev
+                current.abort()
+            })
+            ping = setInterval(() => {
+                if (socket.readyState === WebSocket.OPEN) socket.send(PING)
+            }, PING_MS)
+
             conn = await connect({
-                signaling: loopback(fromBroadcastChannel(bc, {
-                    // After open, a reloaded peer closes the channel, so
-                    // a new hello is a third tab, and must not end this
-                    // connection.
-                    filter: watchRestart(() => {
-                        if (!opened) current.abort()
+                signaling: loopback(fromWebSocket(socket, {
+                    filter: relayFilter({
+                        // the relay admitted this socket to the room
+                        onPong () {
+                            if (status.value === 'open') return
+                            batch(() => {
+                                status.value = 'waiting'
+                                errorText.value = null
+                            })
+                        },
+                        // After open, a reloaded peer has its own new
+                        // connection, so a new hello is not ours.
+                        onRestart () {
+                            if (!opened) current.abort()
+                        }
                     })
                 })),
+                rtcConfig: { iceServers },
                 signal: current.signal
             })
             opened = true
@@ -215,41 +254,94 @@ async function run () {
 
             await Promise.allSettled([receive(conn), conn.closed])
         } catch (err) {
-            if (!current.signal.aborted) {
+            const closed = relay.closed
+            if (closed?.code === CLOSE.BAD_ROOM) {
                 batch(() => {
                     status.value = 'error'
-                    errorText.value = String(err)
+                    errorText.value = 'A room name is 1 to 64 letters, ' +
+                        'digits, "-" or "_". Change the URL hash.'
                 })
-                await new Promise(resolve => setTimeout(resolve, RETRY_MS))
+                return
+            }
+            if (closed?.code === CLOSE.ROOM_FULL) {
+                // retry, because one of the two may be a reloaded page
+                // whose old socket has not left the room yet
+                status.value = 'full'
+                await sleep(RETRY_MS)
+            } else if (closed || !current.signal.aborted) {
+                batch(() => {
+                    status.value = 'error'
+                    errorText.value = closed ?
+                        'Lost the connection to the relay (code ' +
+                            closed.code + ')' :
+                        String(err)
+                })
+                await sleep(RETRY_MS)
             } else if (!leaving) {
                 // A restart sends a hello with a new nonce, which looks
-                // like a restart to every other tab still connecting.
-                // With three tabs in a room they would restart each
-                // other without end, so wait a random moment first.
-                await new Promise(resolve => {
-                    setTimeout(resolve, Math.random() * RESTART_MS)
-                })
+                // like a restart to the other page if it is still
+                // connecting. Wait a random moment, so two pages do not
+                // restart each other in step.
+                await sleep(Math.random() * RESTART_MS)
             }
         } finally {
-            bc.close()
+            clearInterval(ping)
+            ws?.close()
             conn = null
             writer = null
         }
 
-        status.value = 'waiting'
+        // The next attempt shows `waiting` once the relay admits it.
+        if (status.value === 'open') status.value = 'waiting'
     }
 }
 
+function sleep (ms:number):Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms))
+}
+
 /**
- * A signaling `filter` that keeps every message, and calls `onRestart`
- * when the other tab starts over. A reloaded tab sends a `hello` with a
- * new nonce, which `connect()` ignores once roles are settled, so
- * without this the attempt would wait for the old tab forever.
+ * The ICE servers to use: Cloudflare STUN, plus short-lived TURN
+ * credentials when the relay has them.
  */
-function watchRestart (onRestart:() => void):(msg:unknown) => boolean {
+async function getIceServers (signal:AbortSignal):Promise<RTCIceServer[]> {
+    const res = await fetch(RELAY_URL + '/ice-servers', { signal })
+        .catch(err => {
+            if (signal.aborted) throw err
+            throw new Error(`Cannot reach the relay at ${RELAY_URL}`)
+        })
+    if (!res.ok) {
+        throw new Error(`The relay answered ${res.status} for ICE servers`)
+    }
+    return res.json()
+}
+
+/**
+ * The relay's WebSocket URL for a room: `ws(s)://<relay>/<room>`.
+ */
+function roomUrl (name:string):string {
+    return RELAY_URL.replace(/^http/, 'ws') + '/' + encodeURIComponent(name)
+}
+
+/**
+ * A signaling `filter` for the relay socket. It drops the relay's
+ * keepalive `pong` (calling `onPong`), keeps every signal message, and
+ * calls `onRestart` when the other page starts over. A reloaded page
+ * sends a `hello` with a new nonce, which `connect()` ignores once
+ * roles are settled, so without this the attempt would wait for the
+ * old page forever.
+ */
+function relayFilter ({ onPong, onRestart }:{
+    onPong:() => void;
+    onRestart:() => void;
+}):(msg:unknown) => boolean {
     let peer:number|null = null
     return msg => {
-        const m = msg as SignalMessage
+        const m = msg as SignalMessage|{ type:'pong' }
+        if (m.type === 'pong') {
+            onPong()
+            return false
+        }
         if (m.type !== 'hello') return true
         if (peer !== null && m.nonce !== peer) onRestart()
         peer = m.nonce
@@ -260,9 +352,9 @@ function watchRestart (onRestart:() => void):(msg:unknown) => boolean {
 /**
  * Deliver each mDNS `.local` host candidate the peer sends, and also a
  * `127.0.0.1` copy. Chrome hides local addresses behind `.local` names,
- * and some machines cannot resolve their own, so ICE never connects.
- * BroadcastChannel only reaches tabs in this browser, so the peer is
- * always on this machine, and loopback always reaches it.
+ * and some machines cannot resolve their own, so ICE never connects
+ * between two browsers or profiles on one machine. Across machines the
+ * copy only adds a candidate pair that fails.
  */
 function loopback (s:Signaling):Signaling {
     const readable = s.readable.pipeThrough(
