@@ -173,6 +173,15 @@ shares one copy of `index`. `npm run test:cjs` checks this against
   `WebSocket` takes `{headers: {Origin}}` as its second argument, so
   tests send an allowed origin (or a disallowed one) the way a browser
   would. Read raw sockets through `inbox()` so no message is missed.
+  To check an HTTP status (such as the origin 403), send a raw upgrade
+  with `node:http` (`upgradeStatus()`): a `WebSocket` error event
+  looks the same for every failed upgrade.
+- A refused socket fires `open` before its close, so `open` does not
+  mean admitted. `join()` in the relay tests waits for the keepalive
+  `pong` (admitted) or a close code (refused).
+- Worker `console.log` output does not reach the relay runner's
+  output. To inspect relay state while debugging, put it in a close
+  reason, then revert.
 - To prove a relay test can fail, break the relay on purpose (for
   example, echo to the sender), watch the test go red, then revert.
 - npm blocks workerd's postinstall script (`allowScripts`), but the
@@ -186,8 +195,13 @@ shares one copy of `index`. `npm run test:cjs` checks this against
 - The relay refuses a socket by accepting it and closing it with a
   4000-range code (`refuse()`), because a browser cannot read the
   status of a refused upgrade. Per-socket state, such as the rate
-  window, lives in the socket's attachment so it survives
-  hibernation. Limits and codes are listed in `relay/README.md`;
+  window and last-seen time, lives in the socket's attachment so it
+  survives hibernation. Every accepted socket gets an attachment at
+  once. The keepalive ping is a Hibernation auto-response: it never
+  wakes the room, so read its time with
+  `getWebSocketAutoResponseTimestamp()`. A stale socket is closed and
+  marked `evicted` in its attachment, because a half-open socket
+  stays in `getWebSockets()`; count and forward through `members()`. Limits and codes are listed in `relay/README.md`;
   keep it in step with the code.
 
 ## Demo (`example/`)

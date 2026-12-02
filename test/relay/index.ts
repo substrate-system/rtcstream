@@ -246,6 +246,76 @@ test('a third socket is told the room is full', async t => {
     b.close()
 })
 
+const PING = JSON.stringify({ type: 'ping' })
+const PONG = JSON.stringify({ type: 'pong' })
+
+/**
+ * Join a room. Resolve with the socket once the relay has admitted it,
+ * or with the close code if the relay closes it instead. A refused
+ * socket opens before it closes, so `open` alone does not mean
+ * admitted: an admitted socket answers a ping, a refused one does not.
+ */
+function join (name:string):Promise<WebSocket|number> {
+    const ws = socket(name)
+    return new Promise(resolve => {
+        ws.addEventListener('open', () => ws.send(PING), { once: true })
+        ws.addEventListener('message', ev => {
+            if (ev.data === PONG) resolve(ws)
+        })
+        ws.addEventListener('close', ev => resolve(ev.code), {
+            once: true
+        })
+    })
+}
+
+test('a socket that stops pinging gives its slot to a newcomer',
+    async t => {
+        const name = room('stale')
+        // The ghost never sends anything, like a peer whose laptop
+        // slept without sending a close frame.
+        const ghost = await open(socket(name))
+        const ghostClosed = closed(ghost)
+        const live = await open(socket(name))
+        const inLive = inbox(live)
+
+        // The run sets a short stale limit. Keep `live` pinging and
+        // retry the newcomer, as the demo retries on a full room,
+        // until the ghost has been silent long enough to evict.
+        let newcomer:WebSocket|null = null
+        for (let i = 0; i < 5000 && !newcomer; i++) {
+            live.send(PING)
+            const reply = await inLive.next()
+            if (reply !== PONG) {
+                t.fail('live should only get pongs, got ' + reply)
+                break
+            }
+            const result = await join(name)
+            if (typeof result === 'number') {
+                if (result !== CLOSE.ROOM_FULL) {
+                    t.fail('unexpected close code ' + result)
+                    break
+                }
+            } else {
+                newcomer = result
+            }
+        }
+
+        t.ok(newcomer, 'the newcomer joins')
+        t.equal(await ghostClosed, CLOSE.STALE,
+            'the ghost is closed with the stale code')
+        if (newcomer) {
+            const inNew = inbox(newcomer)
+            live.send('to the newcomer')
+            t.equal(await inNew.next(), 'to the newcomer',
+                'the newcomer reads the live socket')
+            newcomer.send('to live')
+            t.equal(await inLive.next(), 'to live',
+                'the live socket reads the newcomer')
+            newcomer.close()
+        }
+        live.close()
+    })
+
 test('a message over the size cap closes the sender', async t => {
     const name = room('size')
     const a = await open(socket(name))
