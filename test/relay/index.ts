@@ -207,6 +207,26 @@ test('a third socket is told the room is full', async t => {
     b.close()
 })
 
+test('a message over the size cap closes the sender', async t => {
+    const name = room('size')
+    const a = await open(socket(name))
+    const b = await open(socket(name))
+    const inB = inbox(b)
+
+    // A message at the cap still goes through.
+    const atCap = 'x'.repeat(16 * 1024)
+    a.send(atCap)
+    t.equal((await inB.next()).length, atCap.length,
+        'a message at the cap is forwarded')
+
+    const aClosed = closed(a)
+    a.send(atCap + 'x')
+    t.equal(await aClosed, CLOSE.TOO_LARGE,
+        'the sender closes with the size code')
+
+    b.close()
+})
+
 test('all done', () => {
     finish()
 })

@@ -17,6 +17,12 @@ import { CLOSE } from './close-codes.js'
 /** Sockets per room. */
 const ROOM_CAPACITY = 2
 
+/**
+ * Largest message, in bytes. An SDP description is a few KB, so this
+ * leaves plenty of room.
+ */
+const MAX_MESSAGE_BYTES = 16 * 1024
+
 export interface Env {
     ROOMS:DurableObjectNamespace<Room>;
     /** Comma-separated origins that may connect. */
@@ -64,6 +70,23 @@ function refuse (code:number, reason:string):Response {
     return new Response(null, { status: 101, webSocket: client })
 }
 
+function byteLength (message:string|ArrayBuffer):number {
+    return typeof message === 'string' ?
+        new TextEncoder().encode(message).byteLength :
+        message.byteLength
+}
+
+/**
+ * Close a socket, ignoring a socket that is already closing.
+ */
+function close (ws:WebSocket, code:number, reason:string):void {
+    try {
+        ws.close(code, reason)
+    } catch (_err) {
+        // already closed
+    }
+}
+
 /**
  * One room. Holds the room's sockets through the Hibernation API, so
  * the object can be evicted between messages without dropping them.
@@ -82,6 +105,10 @@ export class Room extends DurableObject<Env> {
         ws:WebSocket,
         message:string|ArrayBuffer
     ):Promise<void> {
+        if (byteLength(message) > MAX_MESSAGE_BYTES) {
+            return close(ws, CLOSE.TOO_LARGE, 'message too large')
+        }
+
         // Signal messages are JSON text. Binary frames are not part of
         // the protocol, so they are not forwarded.
         if (typeof message !== 'string') return
@@ -104,10 +131,6 @@ export class Room extends DurableObject<Env> {
         // longer in `getWebSockets()`, so its slot is free.
         // 1005 and 1006 mean "no code" and may not be sent.
         const reply = code === 1005 || code === 1006 ? 1000 : code
-        try {
-            ws.close(reply, reason)
-        } catch (_err) {
-            // already closed
-        }
+        close(ws, reply, reason)
     }
 }
