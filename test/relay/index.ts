@@ -241,6 +241,21 @@ test('sending faster than the rate cap closes the sender', async t => {
     b.close()
 })
 
+test('a bad room name cannot join', async t => {
+    const tooLong = 'r'.repeat(65)
+    t.equal(await closed(socket(tooLong)), CLOSE.BAD_ROOM,
+        'a name over 64 characters is closed with the bad-room code')
+
+    t.equal(await closed(socket('bad.room')), CLOSE.BAD_ROOM,
+        'a name with a disallowed character is closed')
+
+    // The longest allowed name still joins.
+    const longest = room('long')
+    const ok = await open(socket(longest + 'r'.repeat(64 - longest.length)))
+    t.ok(ok, 'a 64-character name joins')
+    ok.close()
+})
+
 test('all done', () => {
     finish()
 })

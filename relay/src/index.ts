@@ -18,6 +18,12 @@ import { CLOSE } from './close-codes.js'
 const ROOM_CAPACITY = 2
 
 /**
+ * A room name, as it appears in the request path: 1 to 64 ASCII
+ * letters, digits, `-` or `_`. A percent-escape is not allowed.
+ */
+const ROOM_NAME = /^[A-Za-z0-9_-]{1,64}$/
+
+/**
  * Largest message, in bytes. An SDP description is a few KB, so this
  * leaves plenty of room.
  */
@@ -60,6 +66,7 @@ export default {
 
         const name = new URL(req.url).pathname.slice(1)
         if (!name) return new Response('Missing room', { status: 404 })
+        if (!ROOM_NAME.test(name)) return refuse(CLOSE.BAD_ROOM, 'bad room')
 
         return env.ROOMS.get(env.ROOMS.idFromName(name)).fetch(req)
     }
