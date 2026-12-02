@@ -255,12 +255,18 @@ test('aborting during the role tie-break rejects with the reason',
 
 test('an AbortSignal.timeout() rejects with a TimeoutError', async t => {
     const [sa] = signalingPair()
+    // Node unrefs the timer behind AbortSignal.timeout(), and nothing
+    // else holds the event loop here (no peer connection yet), so Node
+    // could exit before the timeout fires. Hold the loop open.
+    const keepAlive = setInterval(() => {}, 1000)
     try {
         await connect({ signaling: sa, signal: AbortSignal.timeout(10) })
         t.fail('connect() should reject')
     } catch (err) {
         t.equal((err as Error).name, 'TimeoutError',
             'should reject with the timeout reason')
+    } finally {
+        clearInterval(keepAlive)
     }
 })
 
