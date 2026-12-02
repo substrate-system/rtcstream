@@ -11,7 +11,7 @@ never leave the Worker.
 the relay test runner and test file from ticket 02 (Miniflare outbound
 fetch stub), the relay README section
 
-**Status:** ready-for-agent
+**Status:** done
 
 Notes:
 
