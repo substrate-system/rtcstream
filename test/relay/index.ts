@@ -13,6 +13,8 @@ import { CLOSE } from '../../relay/src/close-codes.js'
 
 declare const RELAY_URL:string
 declare const TURN_RELAY_URL:string
+/** A relay with TURN secrets whose credentials API answers 500. */
+declare const BAD_TURN_RELAY_URL:string
 /** The fake secrets the TURN relay runs with. */
 declare const TURN_KEY_ID:string
 declare const TURN_API_TOKEN:string
@@ -246,6 +248,14 @@ test('with TURN secrets the ICE servers add the TURN entries',
         t.equal(res.status, 200, 'the request succeeds')
         t.deepEqual(await res.json(), [STUN, ...STUB_TURN],
             'Cloudflare STUN, then the stubbed TURN entries')
+    })
+
+test('when the TURN credentials API fails the ICE servers are STUN only',
+    async t => {
+        const res = await iceServers(
+            BAD_TURN_RELAY_URL.replace(/^ws/, 'http'))
+        t.equal(res.status, 200, 'the request still succeeds')
+        t.deepEqual(await res.json(), [STUN], 'only Cloudflare STUN')
     })
 
 test('the ICE server response has CORS only for allowed origins',

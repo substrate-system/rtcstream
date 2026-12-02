@@ -4,11 +4,13 @@
 //
 // 1. Start a stub of Cloudflare's TURN credentials API on a random
 //    local port. Tests never call the real API.
-// 2. Start two relays on random local ports: one with no TURN secrets,
-//    and one with fake TURN secrets whose `TURN_API` is the stub.
-// 3. Bundle `index.ts` with both relays' `ws://` URLs injected as
-//    `RELAY_URL` and `TURN_RELAY_URL` (plus the fake secrets and the
-//    stub's TURN entries), and run it in Node. Its TAP goes to stdout.
+// 2. Start three relays on random local ports: one with no TURN
+//    secrets, one with fake TURN secrets whose `TURN_API` is the stub,
+//    and one whose token the stub rejects (a failing credentials API).
+// 3. Bundle `index.ts` with the relays' `ws://` URLs injected as
+//    `RELAY_URL`, `TURN_RELAY_URL` and `BAD_TURN_RELAY_URL` (plus the
+//    fake secrets and the stub's TURN entries), and run it in Node. Its
+//    TAP goes to stdout.
 // 4. Shut down the child, the relays and the stub, pass or fail.
 //
 // Usage: node test/relay/run.mjs
@@ -28,8 +30,8 @@ const STUB_TURN = [{
     credential: 'stub-credential'
 }]
 
-// Answers only a well-formed request for this key with this token, so
-// a relay that calls it wrongly gets no TURN entries.
+// Answers only a well-formed request for this key with this token. Any
+// other request gets a 500, as a failing credentials API would.
 const stub = createServer((req, res) => {
     const path = `/v1/turn/keys/${TURN_KEY_ID}` +
         '/credentials/generate-ice-servers'
@@ -37,7 +39,7 @@ const stub = createServer((req, res) => {
         req.headers.authorization === 'Bearer ' + TURN_API_TOKEN
     req.resume()
     if (!ok) {
-        res.writeHead(401).end()
+        res.writeHead(500).end()
         return
     }
     res.writeHead(201, { 'Content-Type': 'application/json' })
@@ -64,6 +66,7 @@ const server = createTestHarness({
 })
 
 let turnServer = null
+let badTurnServer = null
 let child = null
 let code = 1
 
@@ -77,10 +80,19 @@ try {
             secrets: { TURN_KEY_ID, TURN_API_TOKEN }
         }]
     })
+    badTurnServer = createTestHarness({
+        workers: [{
+            configPath: './relay/wrangler.jsonc',
+            vars: { TURN_API: turnApi },
+            secrets: { TURN_KEY_ID, TURN_API_TOKEN: 'wrong-token' }
+        }]
+    })
 
     const { url } = await server.listen()
     const relay = 'ws://' + url.host
     const turnRelay = 'ws://' + (await turnServer.listen()).url.host
+    const badTurnRelay = 'ws://' +
+        (await badTurnServer.listen()).url.host
     const bundle = await build({
         entryPoints: ['test/relay/index.ts'],
         bundle: true,
@@ -91,6 +103,7 @@ try {
         define: {
             RELAY_URL: JSON.stringify(relay),
             TURN_RELAY_URL: JSON.stringify(turnRelay),
+            BAD_TURN_RELAY_URL: JSON.stringify(badTurnRelay),
             TURN_KEY_ID: JSON.stringify(TURN_KEY_ID),
             TURN_API_TOKEN: JSON.stringify(TURN_API_TOKEN),
             STUB_TURN: JSON.stringify(STUB_TURN)
@@ -113,6 +126,7 @@ try {
     if (child && child.exitCode === null) child.kill('SIGKILL')
     await server.close()
     if (turnServer) await turnServer.close()
+    if (badTurnServer) await badTurnServer.close()
     stub.close()
     process.exit(code === 0 ? 0 : 1)
 }
