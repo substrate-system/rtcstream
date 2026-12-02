@@ -16,7 +16,7 @@ Vite together.
 handling needs it), `README.md` ("Demo" and "Develop" sections),
 `docs/GLOSSARY.md` ("Room")
 
-**Status:** ready-for-agent
+**Status:** done
 
 Notes:
 
