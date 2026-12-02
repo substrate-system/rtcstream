@@ -6,6 +6,8 @@ import {
     type ReceiveFilesOptions
 } from '../src/files.js'
 import type { Incoming } from '../src/index.js'
+import { connect } from '#rtc'
+import { signalingPair, closeBoth } from './helpers.js'
 
 // A frame is at most 16 KiB in total, so a frame's payload is a little
 // less. These sizes cover both sides of the boundary without knowing
@@ -195,6 +197,45 @@ test('files: an input that ends mid-file gives error', async t => {
     t.ok(events.some(e => e.type === 'file'), 'the file started')
     t.ok(events.some(e => e.type === 'error'), 'should emit error')
     t.ok(!events.some(e => e.type === 'complete'), 'should not complete')
+})
+
+test('files: a file and a chat string over a real connection', async t => {
+    const [sa, sb] = signalingPair()
+    const [a, b] = await Promise.all([
+        connect({ signaling: sa }),
+        connect({ signaling: sb })
+    ])
+    const bytes = randomBytes(prng(12), FRAME * 3 + 5)
+    const writer = a.writable.getWriter()
+    const reader = b.readable.pipeThrough(receiveFiles()).getReader()
+
+    const sending = (async () => {
+        await writer.write('hello')
+        await sendFile(writer, new File([bytes], 'real.bin', {
+            type: 'application/octet-stream'
+        }))
+    })()
+
+    let chat:string|null = null
+    let blob:Blob|null = null
+    while (!chat || !blob) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (typeof value === 'string') chat = value
+        else if (!(value instanceof Uint8Array) && value.type === 'complete') {
+            blob = value.blob
+        }
+    }
+    await sending
+
+    t.equal(chat, 'hello', 'the chat string arrives')
+    t.ok(blob, 'the file completes')
+    t.equal(blob?.type, 'application/octet-stream', 'with its MIME type')
+    const got = new Uint8Array(await blob!.arrayBuffer())
+    t.ok(sameBytes(got, bytes), 'with the same bytes')
+    reader.releaseLock()
+    writer.releaseLock()
+    await closeBoth(a, b)
 })
 
 /**
