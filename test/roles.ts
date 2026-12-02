@@ -1,12 +1,13 @@
 import { test } from '@substrate-system/tapzero'
-import { connect } from '#rtc'
+import { connect, RTCPeerConnection } from '#rtc'
 import type { SignalMessage } from '../src/signaling.js'
 import {
     signalingPair,
     tap,
     hellos,
     roundTrip,
-    closeBoth
+    closeBoth,
+    type Tapped
 } from './helpers.js'
 
 test('connect() with polite omitted on both sides', async t => {
@@ -146,6 +147,77 @@ test('a hello after open gets no reply', async t => {
     t.equal(a.channel.readyState, 'open', 'channel a stays open')
     t.equal(b.channel.readyState, 'open', 'channel b stays open')
     await closeBoth(a, b)
+})
+
+/**
+ * Two taps that forward only `hello` messages, so neither side can
+ * open. When either side writes its first description (its roles are
+ * settled), `onSettled` gets that side's tap and the other one's.
+ */
+function settledPair (
+    onSettled:(settled:Tapped, other:Tapped) => void
+):[Tapped, Tapped] {
+    let seen = false
+    const helloOnly = (mine:() => Tapped, other:() => Tapped) => {
+        return (msg:SignalMessage) => {
+            if (msg.type === 'hello') return msg
+            if (msg.type === 'description' && !seen) {
+                seen = true
+                onSettled(mine(), other())
+            }
+            return null
+        }
+    }
+    const [pa, pb] = signalingPair()
+    const sa:Tapped = tap(pa, helloOnly(() => sa, () => sb))
+    const sb:Tapped = tap(pb, helloOnly(() => sb, () => sa))
+    return [sa, sb]
+}
+
+/**
+ * An RTCPeerConnection class that records every instance it makes.
+ */
+function recording () {
+    const made:RTCPeerConnection[] = []
+    class Recorder extends RTCPeerConnection {
+        constructor (config?:RTCConfiguration) {
+            super(config)
+            made.push(this)
+        }
+    }
+    return { made, PC: Recorder as typeof RTCPeerConnection }
+}
+
+test('a hello with a new nonce before open rejects', async t => {
+    const settled = deferred<Tapped>()
+    const [sa, sb] = settledPair(side => {
+        side.inject({ type: 'hello', nonce: 0xfffffff0 })
+        settled.resolve(side)
+    })
+    const abort = new AbortController()
+    const sides = [sa, sb].map(s => {
+        const rec = recording()
+        const result = connect({
+            signaling: s,
+            signal: abort.signal,
+            RTCPeerConnection: rec.PC
+        }).then(() => null, (err:unknown) => err as Error)
+        return { s, rec, result }
+    })
+
+    const side = await settled.promise
+    const restarted = sides.find(x => x.s === side)!
+    const other = sides.find(x => x.s !== side)!
+    const err = await restarted.result
+    t.equal(err?.name, 'PeerRestartError',
+        'connect() rejects with PeerRestartError')
+    t.equal(restarted.rec.made.length, 1, 'it made one peer connection')
+    t.equal(restarted.rec.made[0]?.connectionState, 'closed',
+        'and that peer connection is closed')
+
+    abort.abort()
+    t.equal((await other.result)?.name, 'AbortError',
+        'the other side waits until aborted')
 })
 
 function deferred<T> () {
