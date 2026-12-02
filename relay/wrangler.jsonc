@@ -15,11 +15,12 @@
     ],
     "vars": {
         // Comma-separated. The GitHub Pages origin, then the Vite dev
-        // server's origins.
+        // server's origins (`npm start` serves on 8888; 5173 is Vite's
+        // default port).
         // Secrets, set with `wrangler secret put` (see README.md):
         // TURN_KEY_ID and TURN_API_TOKEN. Without them, /ice-servers
         // returns STUN only. TURN_API (optional) overrides the TURN
         // credentials API base URL; tests point it at a stub.
-        "ALLOWED_ORIGINS": "https://substrate-system.github.io,http://localhost:5173,http://127.0.0.1:5173"
+        "ALLOWED_ORIGINS": "https://substrate-system.github.io,http://localhost:8888,http://127.0.0.1:8888,http://localhost:5173,http://127.0.0.1:5173"
     }
 }

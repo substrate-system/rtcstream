@@ -50,5 +50,6 @@ term. Mechanics live in the [ADRs](adr/INDEX.md) and the
 
 ## Demo
 
-- **Room** -- In the demo, the `BroadcastChannel` name taken from the
-  URL hash. A room holds two tabs.
+- **Room** -- In the demo, the name taken from the URL hash. Each room
+  is one WebSocket room on the relay (one Durable Object), and holds
+  two pages.

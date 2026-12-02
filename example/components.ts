@@ -3,7 +3,7 @@ import { html } from 'htm/preact'
 import { type Signal } from '@preact/signals'
 import { SPACE } from './constants.js'
 
-export type Status = 'waiting'|'open'|'error'
+export type Status = 'waiting'|'open'|'error'|'full'
 
 export interface Entry {
     key:number;
@@ -21,20 +21,31 @@ export interface Entry {
     };
 }
 
+// a fresh room to suggest when this one is full
+const NEW_ROOM = '#room-' + Math.floor(Math.random() * 1e6)
+
 export const StatusLine:FunctionComponent<{
     status:Signal<Status>;
     errorText:Signal<string|null>;
 }> = function ({ status, errorText }) {
     if (status.value === 'open') {
-        return html`<p class="status open">Connected to the other tab.</p>`
+        return html`<p class="status open">Connected to the other page.</p>`
     }
     if (status.value === 'error') {
         return html`<p class="status error">Error: ${errorText.value}</p>`
     }
+    if (status.value === 'full') {
+        return html`<p class="status full">
+            This room already has two pages. Try another room by changing
+            the URL hash, for example${SPACE}
+            <a href=${NEW_ROOM}>a new
+            room</a>. Trying this room again shortly.
+        </p>`
+    }
     return html`<p class="status waiting">
-        Waiting for a second tab. Open${SPACE}
+        Waiting for someone to join. Open${SPACE}
         <a href=${location.href} target="_blank">this page</a>${SPACE}
-        in another tab.
+        in another browser or on another device.
     </p>`
 }
 

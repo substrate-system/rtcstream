@@ -34,6 +34,10 @@ jobs:
         run: npm install
       - name: Build
         run: npm run build-example
+        env:
+          # The deployed relay (`npm run deploy:relay`), from a
+          # repository variable.
+          VITE_RELAY_URL: ${{ vars.RELAY_URL }}
       - name: Upload artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

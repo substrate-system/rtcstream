@@ -220,10 +220,20 @@ shares one copy of `index`. `npm run test:cjs` checks this against
 - The demo's wire format lives in `example/protocol.ts`: JSON strings
   for control messages, and binary frames with a 4-byte big-endian
   file id before the chunk bytes.
+- The demo signals through the relay (`relay/`). Its base URL is
+  `VITE_RELAY_URL` (default `http://localhost:8787`). `npm start`
+  (`scripts/start.mjs`) runs `wrangler dev` and Vite (port 8888)
+  together; the relay's `ALLOWED_ORIGINS` must list the Vite origin,
+  or every socket is refused with a 403. Each attempt in `run()` gets
+  its own socket and pings the relay; the `pong` is dropped in the
+  signaling `filter` and marks the socket as admitted (a refused
+  socket fires `open` too). A socket that closes before open aborts
+  the attempt, and its close code picks the status.
 - No automated tests cover the demo (the test seams are the package
-  surface). To check it end to end, drive two Playwright pages in one
-  context against a Vite server (`createServer` from `vite`). No
-  candidate patch is needed: the demo's `loopback()` adds a
+  surface). To check it end to end, run `npm start` with
+  `BROWSER=none` (or the relay and Vite by hand) and drive Playwright
+  pages in separate browser contexts (separate storage, like two
+  profiles). No candidate patch is needed: the demo's `loopback()` adds a
   `127.0.0.1` copy of each `.local` candidate it reads, because some
   machines (desktop Chrome too, not only headless) cannot resolve
   their own mDNS names. Playwright's `page.close()` fires no
