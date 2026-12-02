@@ -14,5 +14,8 @@ Started: 2026-12-02T21:52:42.082Z
   branch: rtcstream--simple-example-03-files-blob-mode
   exit: 0
   completed: 2026-12-02T22:03:31.773Z
-- [ ] 04-files-stream-mode.md
+- [x] 04-files-stream-mode.md
+  branch: rtcstream--simple-example-04-files-stream-mode
+  exit: 0
+  completed: 2026-12-02T22:11:44.722Z
 - [ ] 05-demo-join.md
