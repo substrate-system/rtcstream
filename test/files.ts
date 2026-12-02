@@ -48,6 +48,78 @@ test('files: a plain Blob takes its name from the name option', async t => {
     t.equal(start?.mime, 'text/plain', 'should use the Blob type')
 })
 
+test('files: the last progress and onProgress equal the size', async t => {
+    const size = FRAME * 3 + 11
+    const bytes = randomBytes(prng(4), size)
+    const { writer, out } = link()
+    const sent:number[] = []
+    await sendFile(writer, new Blob([bytes]), {
+        name: 'p.bin',
+        onProgress: n => sent.push(n)
+    })
+    await writer.close()
+    const progress = (await out).filter(isEvent)
+        .flatMap(e => e.type === 'progress' ? [e.received] : [])
+
+    t.ok(progress.length > 1, 'should report progress more than once')
+    t.equal(progress[progress.length - 1], size, 'last progress is size')
+    t.ok(sent.length > 1, 'should call onProgress more than once')
+    t.equal(sent[sent.length - 1], size, 'last onProgress is size')
+    t.ok(increasing(progress), 'progress only goes up')
+    t.ok(increasing(sent), 'onProgress only goes up')
+})
+
+test('files: two files sent at once through one writer', async t => {
+    const rand = prng(5)
+    const one = randomBytes(rand, FRAME * 4 + 3)
+    const two = randomBytes(rand, FRAME * 3 + 9)
+    const { writer, out } = link()
+    await Promise.all([
+        sendFile(writer, new File([one], 'one.bin')),
+        sendFile(writer, new File([two], 'two.bin'))
+    ])
+    await writer.close()
+    const events = (await out).filter(isEvent)
+
+    const names = new Map<number, string>()
+    const blobs = new Map<string, Blob>()
+    for (const e of events) {
+        if (e.type === 'file') names.set(e.id, e.name)
+        if (e.type === 'complete') blobs.set(names.get(e.id)!, e.blob)
+    }
+    t.equal(names.size, 2, 'should start two files with distinct ids')
+    t.ok(interleaved(events), 'frames of the two files should interleave')
+    const got1 = new Uint8Array(await blobs.get('one.bin')!.arrayBuffer())
+    const got2 = new Uint8Array(await blobs.get('two.bin')!.arrayBuffer())
+    t.ok(sameBytes(got1, one), 'first file is intact')
+    t.ok(sameBytes(got2, two), 'second file is intact')
+})
+
+test('files: app messages pass through unchanged and in order', async t => {
+    const json = JSON.stringify({ type: 'chat', text: 'hi' })
+    const binary = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9])
+    const { writer, out } = link()
+    await writer.write('before')
+    const sending = sendFile(writer, new Blob([randomBytes(prng(6),
+        FRAME * 2)]), { name: 'x' })
+    await writer.write(json)
+    await writer.write(binary)
+    await writer.write('{not json')
+    await sending
+    await writer.write('after')
+    await writer.close()
+    const app = (await out).filter(item => !isEvent(item))
+
+    t.equal(app.length, 5, 'should pass five app messages through')
+    t.equal(app[0], 'before', 'a chat string')
+    t.equal(app[1], json, 'app JSON')
+    t.ok(app[2] instanceof Uint8Array, 'binary stays binary')
+    t.deepEqual(Array.from(app[2] as Uint8Array), Array.from(binary),
+        'binary keeps its bytes')
+    t.equal(app[3], '{not json', 'a string that is not JSON')
+    t.equal(app[4], 'after', 'a string after the file')
+})
+
 /**
  * An in-memory connection: what is written to `writer` comes out of
  * `receiveFiles()`. `out` resolves with everything that came out, once
@@ -75,6 +147,23 @@ async function collect<T> (rs:ReadableStream<T>):Promise<T[]> {
 
 function isEvent (item:Incoming|FileEvent):item is FileEvent {
     return typeof item !== 'string' && !(item instanceof Uint8Array)
+}
+
+function increasing (ns:number[]):boolean {
+    return ns.every((n, i) => i === 0 || n > ns[i - 1])
+}
+
+/**
+ * True when progress for one file comes between progress events of
+ * another, so neither file was sent whole before the other started.
+ */
+function interleaved (events:FileEvent[]):boolean {
+    const order = events.flatMap(e => e.type === 'progress' ? [e.id] : [])
+    let switches = 0
+    for (let i = 1; i < order.length; i++) {
+        if (order[i] !== order[i - 1]) switches++
+    }
+    return switches > 1
 }
 
 function randomBytes (
