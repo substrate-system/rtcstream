@@ -14,6 +14,9 @@ Started: 2026-12-02T19:20:14.265Z
   branch: rtcstream--cloudflare-relay-03-relay-limits
   exit: 0
   completed: 2026-12-02T18:33:55.295Z
-- [ ] 04-ice-server-endpoint.md
+- [x] 04-ice-server-endpoint.md
+  branch: rtcstream--cloudflare-relay-04-ice-server-endpoint
+  exit: 0
+  completed: 2026-12-02T19:27:01.802Z
 - [ ] 05-demo-over-relay.md
 - [ ] 06-deploy-and-verify.md
