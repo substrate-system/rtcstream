@@ -55,7 +55,12 @@ const stub = createServer((req, res) => {
 })
 
 const server = createTestHarness({
-    workers: [{ configPath: './relay/wrangler.jsonc' }]
+    workers: [{
+        configPath: './relay/wrangler.jsonc',
+        // A short stale limit, so a test can see a silent socket
+        // evicted without a long wait.
+        vars: { STALE_MS: '1000' }
+    }]
 })
 
 let turnServer = null

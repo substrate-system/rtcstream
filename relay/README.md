@@ -22,10 +22,29 @@ do.
 | Message size | 16 KiB (UTF-8 bytes) | the sender is closed with 4001 |
 | Message rate | 100 messages per 10 s window, per socket | the sender is closed with 4002 |
 | Room name | 1 to 64 of `A-Z a-z 0-9 - _` | the socket is closed with 4003 |
+| Silence | 60 s with no message and no ping (`STALE_MS`) | if a new socket finds the room full, the silent socket is closed with 4004 and the new one joins |
 
 The rate window is fixed: it starts with a socket's first message and
 resets 10 s later. Binary frames count toward the size and rate caps,
 but are never forwarded.
+
+## Keepalive
+
+A socket that sends the text `{"type":"ping"}` gets `{"type":"pong"}`
+back. The runtime answers it without waking the room, and it is never
+forwarded or counted against the rate cap. A client should ping well
+inside the stale limit (every 20 s, say) for as long as it wants to
+keep its slot.
+
+Without a keepalive, a half-open socket (a laptop that slept or lost
+its network without sending a close frame) would hold its slot until
+the edge noticed the dead connection, and a peer that reconnects would
+keep getting 4000. With it, a socket silent for longer than the stale
+limit gives up its slot to the next socket that finds the room full. A
+quiet socket in a room with a free slot is never closed.
+
+`STALE_MS` in the Worker's vars overrides the 60 s limit. The relay
+tests set it to 1 s.
 
 ## Close codes
 
@@ -40,6 +59,7 @@ which has no Workers types, so the demo can import the same values.
 | 4001 | `TOO_LARGE` | A message was over 16 KiB. |
 | 4002 | `RATE_LIMITED` | The socket sent more than 100 messages in 10 s. |
 | 4003 | `BAD_ROOM` | The room name is too long or uses a disallowed character. |
+| 4004 | `STALE` | The socket sent nothing, not even a ping, for longer than the stale limit, and a new socket needed its slot. |
 
 A missing room (`/`) gets a plain 404, and a request that is not a
 WebSocket upgrade gets 426.
