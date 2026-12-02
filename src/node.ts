@@ -11,8 +11,7 @@ import {
 
 export * from './index.js'
 
-const NodeRTCPeerConnection =
-    Polyfill as unknown as typeof globalThis.RTCPeerConnection
+const NodeRTCPeerConnection = Polyfill as unknown as typeof globalThis.RTCPeerConnection
 
 /**
  * Like the main `connect()`, but the default `RTCPeerConnection` is

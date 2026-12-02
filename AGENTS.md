@@ -154,11 +154,11 @@ shares one copy of `index`. `npm run test:cjs` checks this against
   file id before the chunk bytes.
 - No automated tests cover the demo (the test seams are the package
   surface). To check it end to end, drive two Playwright pages in one
-  context against a Vite server (`createServer` from `vite`). As in the
-  test suite, headless Chromium on macOS cannot connect over its own
-  host candidates, so add an init script that patches
-  `BroadcastChannel.prototype.postMessage` to also post a `127.0.0.1`
-  copy of each candidate. Playwright's `page.close()` fires no
+  context against a Vite server (`createServer` from `vite`). No
+  candidate patch is needed: the demo's `loopback()` adds a
+  `127.0.0.1` copy of each `.local` candidate it reads, because some
+  machines (desktop Chrome too, not only headless) cannot resolve
+  their own mDNS names. Playwright's `page.close()` fires no
   `pagehide`, so to make a tab leave cleanly, navigate it to
   `about:blank`.
 ## README

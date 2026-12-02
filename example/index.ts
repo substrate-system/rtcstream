@@ -3,7 +3,11 @@ import { html } from 'htm/preact'
 import { signal, batch } from '@preact/signals'
 import { S } from '@substrate-system/stream'
 import { connect, type Connection, type Outgoing } from '../src/index.js'
-import { type SignalMessage, fromBroadcastChannel } from '../src/signaling.js'
+import {
+    type SignalMessage,
+    type Signaling,
+    fromBroadcastChannel
+} from '../src/signaling.js'
 import { chunk } from '../src/util.js'
 import { type Frame, CHUNK_SIZE, decode, encode, frame } from './protocol.js'
 import { type Entry, type Status, Example } from './components.js'
@@ -92,14 +96,14 @@ async function run () {
         let opened = false
         try {
             conn = await connect({
-                signaling:fromBroadcastChannel(bc, {
+                signaling:loopback(fromBroadcastChannel(bc, {
                     // After open, a reloaded peer closes the channel, so
                     // a new hello is a third tab, and must not end this
                     // connection.
                     filter:watchRestart(() => {
                         if (!opened) current.abort()
                     })
-                }),
+                })),
                 signal:current.signal
             })
             opened = true
@@ -149,6 +153,35 @@ function watchRestart (onRestart:() => void):(msg:unknown) => boolean {
         peer = m.nonce
         return true
     }
+}
+
+/**
+ * Deliver each mDNS `.local` host candidate the peer sends, and also a
+ * `127.0.0.1` copy. Chrome hides local addresses behind `.local` names,
+ * and some machines cannot resolve their own, so ICE never connects.
+ * BroadcastChannel only reaches tabs in this browser, so the peer is
+ * always on this machine, and loopback always reaches it.
+ */
+function loopback (s:Signaling):Signaling {
+    const readable = s.readable.pipeThrough(
+        new TransformStream<SignalMessage, SignalMessage>({
+            transform (msg, controller) {
+                controller.enqueue(msg)
+                if (msg.type !== 'candidate' || !msg.candidate) return
+                const line = msg.candidate.candidate
+                const host = line?.match(/\S+\.local/)
+                if (!line || !host) return
+                controller.enqueue({
+                    type:'candidate',
+                    candidate:{
+                        ...msg.candidate,
+                        candidate:line.replace(host[0], '127.0.0.1')
+                    }
+                })
+            }
+        })
+    )
+    return { readable, writable:s.writable }
 }
 
 /**

@@ -19,9 +19,7 @@ export type Outgoing = string|ArrayBuffer|ArrayBufferView|Blob
 export interface DataChannelStream {
     readable:ReadableStream<Incoming>;
     writable:WritableStream<Outgoing>;
-    /**
-     * Resolves when the channel closes cleanly, rejects on error.
-     */
+    // Resolves when the channel closes cleanly, rejects on error.
     closed:Promise<void>;
     close():void;
     channel:RTCDataChannel;
@@ -61,19 +59,239 @@ const DEFAULT_MAX_PEER_CONNECTIONS = 100
 
 // Peer connections made by connect(), counted from creation until they
 // are garbage collected. Chromium counts closed ones the same way, and
-// refuses to make more than 500 in one renderer.
+// refuses to make more than 500 in one page.
 let peerConnections = 0
 const collected = new FinalizationRegistry<null>(() => {
     peerConnections--
 })
 
-function checkLimit (max:number):void {
-    if (peerConnections < max) return
-    const err = new Error(`There are ${peerConnections} peer connections ` +
-        `that are not yet garbage collected, and the limit is ${max}. ` +
-        'Raise it with the maxPeerConnections option.')
-    err.name = 'PeerConnectionLimitError'
-    throw err
+/**
+ * Create a peer connection, negotiate it over `signaling`, and resolve
+ * with the data channel as a stream pair once it is open.
+ */
+export async function connect (opts:ConnectOptions):Promise<Connection> {
+    const PC = opts.RTCPeerConnection ?? globalThis.RTCPeerConnection
+    if (!PC) {
+        throw new Error('No RTCPeerConnection is available. ' +
+            'In Node, import connect from ' +
+            '"@substrate-system/rtcstream/node", ' +
+            'or pass the RTCPeerConnection option.')
+    }
+
+    const { label = 'rtcstream', id = 0, ...channelOpts } = opts.channel ?? {}
+    const signal = opts.signal
+    signal?.throwIfAborted()
+    const max = opts.maxPeerConnections ?? DEFAULT_MAX_PEER_CONNECTIONS
+    checkLimit(max)
+
+    const reader = opts.signaling.readable.getReader()
+    const writer = opts.signaling.writable.getWriter()
+
+    // What an abort does depends on how far the connection has got
+    let onAbort = () => {}
+    const abort = () => onAbort()
+    signal?.addEventListener('abort', abort, { once:true })
+    const unlock = () => {
+        signal?.removeEventListener('abort', abort)
+        try { reader.releaseLock() } catch {}
+        try { writer.releaseLock() } catch {}
+    }
+
+    const send = (msg:SignalMessage) => {
+        writer.write(msg).catch(() => {})
+    }
+
+    // Messages read during the role tie-break, handled once negotiation
+    // starts
+    const early:SignalMessage[] = []
+    let polite:boolean
+    try {
+        polite = opts.polite ?? await new Promise<boolean>((
+            resolve,
+            reject
+        ) => {
+            onAbort = () => reject(signal!.reason)
+            chooseRole(reader, send, early).then(resolve, reject)
+        })
+    } catch (err) {
+        // releasing the reader also ends a pending read in chooseRole
+        unlock()
+        throw err
+    }
+
+    // The peer connection is made only once roles are settled, so no
+    // description or candidate is written before the tie-break ends.
+    let pc:RTCPeerConnection
+    try {
+        // another connect() may have made one during the tie-break
+        checkLimit(max)
+        pc = new PC(opts.rtcConfig)
+    } catch (err) {
+        unlock()
+        throw err
+    }
+    peerConnections++
+    collected.register(pc, null)
+
+    let makingOffer = false
+    let ignoreOffer = false
+    // Candidates that arrive before a remote description is set
+    let pending:RTCIceCandidateInit[]|null = []
+
+    /**
+     * Make and send an offer.
+     *
+     * Only the impolite peer makes the first offer. Starting with glare
+     * makes the polite peer roll back mid-gathering, and Chromium then
+     * sometimes never gathers candidates for its answer. Perfect
+     * negotiation still handles every later offer.
+     *
+     * The first negotiation is started here, not from the event,
+     * because the node-datachannel polyfill never fires
+     * `negotiationneeded` and has already set a local offer by the time
+     * the channel exists.
+     */
+    const negotiate = async (initial:boolean) => {
+        if (makingOffer) return
+        // no remote description yet
+        if (polite && pending) return
+        if (!initial && pc.signalingState !== 'stable') return
+        try {
+            makingOffer = true
+            const offer = await pc.createOffer()
+            // a remote offer was accepted while this one was made
+            if (pc.signalingState === 'have-remote-offer') return
+            await pc.setLocalDescription(offer)
+            send({ type:'description', description:plain(pc, offer) })
+        } catch {
+            // a later negotiation recovers
+        } finally {
+            makingOffer = false
+        }
+    }
+    pc.addEventListener('negotiationneeded', () => negotiate(false))
+
+    pc.addEventListener('icecandidate', ev => {
+        send({
+            type:'candidate',
+            candidate:ev.candidate ? ev.candidate.toJSON() : null
+        })
+    })
+
+    const dc = pc.createDataChannel(label, {
+        ...channelOpts,
+        negotiated:true,
+        id
+    })
+    if (!polite) negotiate(true)
+
+    const addCandidate = (init:RTCIceCandidateInit) => {
+        pc.addIceCandidate(init).catch(() => {
+            // candidates for an ignored or rolled back offer
+        })
+    }
+
+    const onSignal = async (msg:SignalMessage) => {
+        if (msg.type === 'candidate') {
+            if (!msg.candidate) return
+            if (pending) pending.push(msg.candidate)
+            else addCandidate(msg.candidate)
+            return
+        }
+        if (msg.type !== 'description') return
+
+        const description = msg.description
+        const collision = description.type === 'offer' &&
+            (makingOffer || pc.signalingState !== 'stable')
+        ignoreOffer = !polite && collision
+        if (ignoreOffer) return
+
+        await pc.setRemoteDescription(description)
+        if (pending) {
+            const queued = pending
+            pending = null
+            queued.forEach(addCandidate)
+        }
+        if (description.type === 'offer') {
+            const answer = await pc.createAnswer()
+            await pc.setLocalDescription(answer)
+            send({ type:'description', description:plain(pc, answer) })
+        }
+    }
+
+    ;(async () => {
+        while (true) {
+            const { done, value } = early.length ?
+                { done:false as const, value:early.shift()! } :
+                await reader.read()
+            if (done) return
+            try {
+                await onSignal(value)
+            } catch {
+                // a bad message does not end negotiation
+            }
+        }
+    })().catch(() => {
+        // the lock was released
+    })
+
+    const release = () => {
+        pc.close()
+        unlock()
+    }
+    dc.addEventListener('close', release, { once:true })
+
+    let failedBeforeOpen = () => {}
+    try {
+        await new Promise<void>((resolve, reject) => {
+            const stop = (err:unknown) => {
+                reject(err)
+                dc.close()
+                release()
+            }
+            onAbort = () => stop(signal!.reason)
+            failedBeforeOpen = () => {
+                if (pc.connectionState !== 'failed') return
+                stop(new Error('The peer connection failed'))
+            }
+            pc.addEventListener('connectionstatechange', failedBeforeOpen)
+            if (dc.readyState === 'open') return resolve()
+            dc.addEventListener('open', () => resolve(), { once:true })
+            dc.addEventListener('close', () => {
+                reject(new Error('The data channel closed before it opened'))
+            }, { once:true })
+        })
+    } finally {
+        pc.removeEventListener('connectionstatechange', failedBeforeOpen)
+    }
+    onAbort = () => dc.close()
+
+    // Made after open, because `pc.sctp` is null until the transport is
+    // up. Messages arrive in later tasks, so none are missed.
+    const { stream, fail } = wrap(dc, {
+        highWaterMark:opts.highWaterMark,
+        bufferedAmountLowThreshold:opts.bufferedAmountLowThreshold,
+        maxQueued:opts.maxQueued,
+        maxMessageSize:pc.sctp?.maxMessageSize
+    })
+    pc.addEventListener('connectionstatechange', () => {
+        if (pc.connectionState !== 'failed') return
+        // fail first, so `closed` rejects before the close event
+        fail(new Error('The peer connection failed'))
+        dc.close()
+        release()
+    })
+
+    return {
+        ...stream,
+        pc,
+        // The channel's close event closes the peer connection. Closing
+        // the peer connection first can drop that event, and `closed`
+        // would never settle.
+        close () {
+            dc.close()
+        }
+    }
 }
 
 /**
@@ -383,25 +601,6 @@ function utf8Length (str:string):number {
 }
 
 /**
- * Normalize a chunk to a string or a byte view. Blobs are read into
- * memory, and every other view is reinterpreted as its bytes, because
- * some implementations copy typed arrays element by element.
- */
-async function toSendable (chunk:Outgoing):Promise<string|Uint8Array> {
-    if (typeof chunk === 'string') return chunk
-    if (chunk instanceof Blob) return new Uint8Array(await chunk.arrayBuffer())
-    if (ArrayBuffer.isView(chunk)) {
-        return new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength)
-    }
-    return new Uint8Array(chunk)
-}
-
-function send (dc:RTCDataChannel, data:string|Uint8Array):void {
-    if (typeof data === 'string') dc.send(data)
-    else dc.send(data as Uint8Array<ArrayBuffer>)
-}
-
-/**
  * Data channel options. Both peers must pass compatible values.
  */
 export interface ChannelOptions {
@@ -414,12 +613,12 @@ export interface ChannelOptions {
     protocol?:string;
 }
 
-export interface ConnectOptions
-    extends Omit<StreamOptions, 'maxMessageSize'> {
+export interface ConnectOptions extends Omit<StreamOptions, 'maxMessageSize'> {
     /**
      * The signaling transport for one remote peer.
      */
     signaling:Signaling;
+
     /**
      * This peer's role in perfect negotiation. One peer must be polite
      * and the other impolite. When omitted, the peers pick roles with
@@ -453,235 +652,6 @@ export interface ConnectOptions
  */
 export interface Connection extends DataChannelStream {
     pc:RTCPeerConnection;
-}
-
-/**
- * Create a peer connection, negotiate it over `signaling`, and resolve
- * with the data channel as a stream pair once it is open.
- */
-export async function connect (opts:ConnectOptions):Promise<Connection> {
-    const PC = opts.RTCPeerConnection ?? globalThis.RTCPeerConnection
-    if (!PC) {
-        throw new Error('No RTCPeerConnection is available. ' +
-            'In Node, import connect from ' +
-            '"@substrate-system/rtcstream/node", ' +
-            'or pass the RTCPeerConnection option.')
-    }
-
-    const { label = 'rtcstream', id = 0, ...channelOpts } = opts.channel ?? {}
-    const signal = opts.signal
-    signal?.throwIfAborted()
-    const max = opts.maxPeerConnections ?? DEFAULT_MAX_PEER_CONNECTIONS
-    checkLimit(max)
-
-    const reader = opts.signaling.readable.getReader()
-    const writer = opts.signaling.writable.getWriter()
-
-    // What an abort does depends on how far the connection has got
-    let onAbort = () => {}
-    const abort = () => onAbort()
-    signal?.addEventListener('abort', abort, { once:true })
-    const unlock = () => {
-        signal?.removeEventListener('abort', abort)
-        try { reader.releaseLock() } catch {}
-        try { writer.releaseLock() } catch {}
-    }
-
-    const send = (msg:SignalMessage) => {
-        writer.write(msg).catch(() => {})
-    }
-
-    // Messages read during the role tie-break, handled once negotiation
-    // starts
-    const early:SignalMessage[] = []
-    let polite:boolean
-    try {
-        polite = opts.polite ?? await new Promise<boolean>((
-            resolve,
-            reject
-        ) => {
-            onAbort = () => reject(signal!.reason)
-            chooseRole(reader, send, early).then(resolve, reject)
-        })
-    } catch (err) {
-        // releasing the reader also ends a pending read in chooseRole
-        unlock()
-        throw err
-    }
-
-    // The peer connection is made only once roles are settled, so no
-    // description or candidate is written before the tie-break ends.
-    let pc:RTCPeerConnection
-    try {
-        // another connect() may have made one during the tie-break
-        checkLimit(max)
-        pc = new PC(opts.rtcConfig)
-    } catch (err) {
-        unlock()
-        throw err
-    }
-    peerConnections++
-    collected.register(pc, null)
-
-    let makingOffer = false
-    let ignoreOffer = false
-    // Candidates that arrive before a remote description is set
-    let pending:RTCIceCandidateInit[]|null = []
-
-    /**
-     * Make and send an offer.
-     *
-     * Only the impolite peer makes the first offer. Starting with glare
-     * makes the polite peer roll back mid-gathering, and Chromium then
-     * sometimes never gathers candidates for its answer. Perfect
-     * negotiation still handles every later offer.
-     *
-     * The first negotiation is started here, not from the event,
-     * because the node-datachannel polyfill never fires
-     * `negotiationneeded` and has already set a local offer by the time
-     * the channel exists.
-     */
-    const negotiate = async (initial:boolean) => {
-        if (makingOffer) return
-        // no remote description yet
-        if (polite && pending) return
-        if (!initial && pc.signalingState !== 'stable') return
-        try {
-            makingOffer = true
-            const offer = await pc.createOffer()
-            // a remote offer was accepted while this one was made
-            if (pc.signalingState === 'have-remote-offer') return
-            await pc.setLocalDescription(offer)
-            send({ type:'description', description:plain(pc, offer) })
-        } catch {
-            // a later negotiation recovers
-        } finally {
-            makingOffer = false
-        }
-    }
-    pc.addEventListener('negotiationneeded', () => negotiate(false))
-
-    pc.addEventListener('icecandidate', ev => {
-        send({
-            type:'candidate',
-            candidate:ev.candidate ? ev.candidate.toJSON() : null
-        })
-    })
-
-    const dc = pc.createDataChannel(label, {
-        ...channelOpts,
-        negotiated:true,
-        id
-    })
-    if (!polite) negotiate(true)
-
-    const addCandidate = (init:RTCIceCandidateInit) => {
-        pc.addIceCandidate(init).catch(() => {
-            // candidates for an ignored or rolled back offer
-        })
-    }
-
-    const onSignal = async (msg:SignalMessage) => {
-        if (msg.type === 'candidate') {
-            if (!msg.candidate) return
-            if (pending) pending.push(msg.candidate)
-            else addCandidate(msg.candidate)
-            return
-        }
-        if (msg.type !== 'description') return
-
-        const description = msg.description
-        const collision = description.type === 'offer' &&
-            (makingOffer || pc.signalingState !== 'stable')
-        ignoreOffer = !polite && collision
-        if (ignoreOffer) return
-
-        await pc.setRemoteDescription(description)
-        if (pending) {
-            const queued = pending
-            pending = null
-            queued.forEach(addCandidate)
-        }
-        if (description.type === 'offer') {
-            const answer = await pc.createAnswer()
-            await pc.setLocalDescription(answer)
-            send({ type:'description', description:plain(pc, answer) })
-        }
-    }
-
-    ;(async () => {
-        while (true) {
-            const { done, value } = early.length ?
-                { done:false as const, value:early.shift()! } :
-                await reader.read()
-            if (done) return
-            try {
-                await onSignal(value)
-            } catch {
-                // a bad message does not end negotiation
-            }
-        }
-    })().catch(() => {
-        // the lock was released
-    })
-
-    const release = () => {
-        pc.close()
-        unlock()
-    }
-    dc.addEventListener('close', release, { once:true })
-
-    let failedBeforeOpen = () => {}
-    try {
-        await new Promise<void>((resolve, reject) => {
-            const stop = (err:unknown) => {
-                reject(err)
-                dc.close()
-                release()
-            }
-            onAbort = () => stop(signal!.reason)
-            failedBeforeOpen = () => {
-                if (pc.connectionState !== 'failed') return
-                stop(new Error('The peer connection failed'))
-            }
-            pc.addEventListener('connectionstatechange', failedBeforeOpen)
-            if (dc.readyState === 'open') return resolve()
-            dc.addEventListener('open', () => resolve(), { once:true })
-            dc.addEventListener('close', () => {
-                reject(new Error('The data channel closed before it opened'))
-            }, { once:true })
-        })
-    } finally {
-        pc.removeEventListener('connectionstatechange', failedBeforeOpen)
-    }
-    onAbort = () => dc.close()
-
-    // Made after open, because `pc.sctp` is null until the transport is
-    // up. Messages arrive in later tasks, so none are missed.
-    const { stream, fail } = wrap(dc, {
-        highWaterMark:opts.highWaterMark,
-        bufferedAmountLowThreshold:opts.bufferedAmountLowThreshold,
-        maxQueued:opts.maxQueued,
-        maxMessageSize:pc.sctp?.maxMessageSize
-    })
-    pc.addEventListener('connectionstatechange', () => {
-        if (pc.connectionState !== 'failed') return
-        // fail first, so `closed` rejects before the close event
-        fail(new Error('The peer connection failed'))
-        dc.close()
-        release()
-    })
-
-    return {
-        ...stream,
-        pc,
-        // The channel's close event closes the peer connection. Closing
-        // the peer connection first can drop that event, and `closed`
-        // would never settle.
-        close () {
-            dc.close()
-        }
-    }
 }
 
 /**
@@ -735,4 +705,32 @@ function plain (
         return { type:local.type, sdp:local.sdp }
     }
     return { type:fallback.type, sdp:fallback.sdp }
+}
+
+function checkLimit (max:number):void {
+    if (peerConnections < max) return
+    const err = new Error(`There are ${peerConnections} peer connections ` +
+        `that are not yet garbage collected, and the limit is ${max}. ` +
+        'Raise it with the maxPeerConnections option.')
+    err.name = 'PeerConnectionLimitError'
+    throw err
+}
+
+/**
+ * Normalize a chunk to a string or a byte view. Blobs are read into
+ * memory, and every other view is reinterpreted as its bytes, because
+ * some implementations copy typed arrays element by element.
+ */
+async function toSendable (chunk:Outgoing):Promise<string|Uint8Array> {
+    if (typeof chunk === 'string') return chunk
+    if (chunk instanceof Blob) return new Uint8Array(await chunk.arrayBuffer())
+    if (ArrayBuffer.isView(chunk)) {
+        return new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength)
+    }
+    return new Uint8Array(chunk)
+}
+
+function send (dc:RTCDataChannel, data:string|Uint8Array):void {
+    if (typeof data === 'string') dc.send(data)
+    else dc.send(data as Uint8Array<ArrayBuffer>)
 }
