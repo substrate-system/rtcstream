@@ -185,6 +185,14 @@ shares one copy of `index`. `npm run test:cjs` checks this against
   for an `error` event can pass with the code under test removed.
   Also assert when the error arrives (before the next app message, or
   no `progress` past the declared size).
+- Headless Chromium never calls a `Transformer`'s `cancel`, so a
+  transform cannot see its input error that way. Stream mode wraps the
+  writable in a `WritableStream` whose `abort()` errors the file
+  streams. A write blocked on backpressure defers that abort until it
+  settles.
+- In stream mode, a test that reads only the output stalls once a file
+  stream fills. Read each file's stream next to the output (see
+  `drainStreams` in `test/files.ts`).
 
 ## Relay Worker (`relay/`)
 

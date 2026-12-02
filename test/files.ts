@@ -3,6 +3,8 @@ import {
     sendFile,
     receiveFiles,
     type FileEvent,
+    type FileStreamEvent,
+    type FileStreamStartEvent,
     type ReceiveFilesOptions
 } from '../src/files.js'
 import type { Incoming } from '../src/index.js'
@@ -238,12 +240,204 @@ test('files: a file and a chat string over a real connection', async t => {
     await closeBoth(a, b)
 })
 
+test('files: stream mode yields the bytes, then complete', async t => {
+    const size = FRAME * 5 + 7
+    const bytes = randomBytes(prng(13), size)
+    const { writer, readable } = streamLink()
+    const reader = readable.getReader()
+    const sending = sendFile(writer, new File([bytes], 's.bin', {
+        type: 'application/x-test'
+    })).then(() => writer.close())
+
+    const log:string[] = []
+    let start:FileStreamStartEvent|null = null
+    let got:Promise<Uint8Array>|null = null
+    for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (!isEvent(value)) continue
+        if (value.type === 'file') {
+            start = value
+            got = readAll(value.stream).then(b => {
+                log.push('stream closed')
+                return b
+            })
+        }
+        if (value.type === 'complete') {
+            await got
+            log.push('complete')
+            t.ok(!('blob' in value), 'complete carries no Blob')
+        }
+    }
+    await sending
+
+    t.equal(start?.name, 's.bin', 'the file event has the name')
+    t.equal(start?.mime, 'application/x-test', 'and the MIME type')
+    t.ok(sameBytes(await got!, bytes), 'the stream yields the same bytes')
+    t.deepEqual(log, ['stream closed', 'complete'],
+        'the stream closes, and complete follows')
+})
+
+test('files: stream mode errors the stream on abort', async t => {
+    const { writer, readable } = streamLink()
+    const ac = new AbortController()
+    const sending = sendFile(writer, new Blob([randomBytes(prng(14),
+        FRAME * 6)]), {
+        name: 'cancelled',
+        signal: ac.signal,
+        onProgress: n => { if (n > FRAME) ac.abort(new Error('stop')) }
+    }).catch(() => {}).then(async () => {
+        await writer.write('after')
+        await writer.close()
+    })
+
+    const { streamError, items } = await drainStreams(readable)
+    await sending
+    const events = items.filter(isEvent)
+
+    t.ok(streamError instanceof Error, "the file's stream errors")
+    t.ok(events.some(e => e.type === 'error'), 'receiver emits error')
+    t.ok(!events.some(e => e.type === 'complete'), 'should not complete')
+    t.ok(items.findIndex(i => isEvent(i) && i.type === 'error') <
+        items.indexOf('after'), 'the error comes before the next message')
+})
+
+test('files: stream mode errors the stream when input ends', async t => {
+    const { writer, readable } = streamLink()
+    const sending = sendFile(writer, new Blob([randomBytes(prng(15),
+        FRAME * 4)]), {
+        name: 'cut',
+        onProgress: () => { writer.close().catch(() => {}) }
+    }).catch(() => {})
+
+    const { streamError, items } = await drainStreams(readable)
+    await sending
+    const events = items.filter(isEvent)
+
+    t.ok(streamError instanceof Error, "the file's stream errors")
+    t.ok(events.some(e => e.type === 'error'), 'should emit error')
+    t.ok(!events.some(e => e.type === 'complete'), 'should not complete')
+})
+
+test('files: stream mode errors the stream when input errors', async t => {
+    const ts = new TransformStream<Incoming, Incoming>()
+    const writer = ts.writable.getWriter()
+    const reader = ts.readable.pipeThrough(receiveFiles({ mode: 'stream' }))
+        .getReader()
+    const broken = new Error('connection lost')
+    const sending = sendFile(writer, new Blob([randomBytes(prng(16),
+        FRAME * 4)]), {
+        name: 'broken',
+        onProgress: () => { writer.abort(broken).catch(() => {}) }
+    }).catch(() => {})
+
+    let fileRead:Promise<unknown>|null = null
+    let outputError:unknown = null
+    try {
+        for (;;) {
+            const { done, value } = await reader.read()
+            if (done) break
+            if (isEvent(value) && value.type === 'file') {
+                fileRead = readAll(value.stream).then(() => null, e => e)
+            }
+        }
+    } catch (err) {
+        outputError = err
+    }
+    await sending
+
+    t.equal(outputError, broken, 'the output errors with the input error')
+    t.ok(fileRead, 'the file started')
+    t.equal(await fileRead, broken, "the file's stream errors too")
+})
+
+test('files: an unread file stream holds back later messages', async t => {
+    const size = FRAME * 32
+    const bytes = randomBytes(prng(17), size)
+    const { writer, readable } = streamLink()
+    const reader = readable.getReader()
+
+    // Proving that the chat is held back needs a point where nothing
+    // moves: the sender has made no progress for a while.
+    let sent = 0
+    let quiet:ReturnType<typeof setTimeout>|undefined
+    let onQuiet = () => {}
+    const stalled = new Promise<void>(resolve => { onQuiet = resolve })
+    const arm = () => {
+        clearTimeout(quiet)
+        quiet = setTimeout(onQuiet, 300)
+    }
+    arm()
+    const sending = sendFile(writer, new Blob([bytes]), {
+        name: 'big',
+        onProgress: n => {
+            sent = n
+            arm()
+        }
+    }).then(() => writer.write('chat'))
+
+    let stream:ReadableStream<Uint8Array>|null = null
+    let chat = false
+    let onChat = () => {}
+    const chatArrived = new Promise<void>(resolve => { onChat = resolve })
+    const reading = (async () => {
+        for (;;) {
+            const { done, value } = await reader.read()
+            if (done) return
+            if (value === 'chat') {
+                chat = true
+                onChat()
+            }
+            if (isEvent(value) && value.type === 'file') stream = value.stream
+        }
+    })()
+
+    try {
+        await stalled
+        t.ok(stream, 'the file started')
+        t.ok(!chat, 'the chat is not delivered while the stream is unread')
+        t.ok(sent < size, 'the sender is held back too')
+
+        const got = await readAll(stream!)
+        await chatArrived
+        t.ok(chat, 'the chat arrives once the stream is read')
+        t.ok(sameBytes(got, bytes), 'the file is intact')
+        await sending
+        await writer.close()
+        await reading
+    } finally {
+        clearTimeout(quiet)
+    }
+})
+
+test('files: cancelling a file stream drops the file', async t => {
+    const { writer, readable } = streamLink()
+    const reader = readable.getReader()
+    const sending = sendFile(writer, new Blob([randomBytes(prng(18),
+        FRAME * 32)]), { name: 'unwanted' })
+        .then(() => writer.write('chat'))
+        .then(() => writer.close())
+
+    let chat = false
+    for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value === 'chat') chat = true
+        if (isEvent(value) && value.type === 'file') {
+            await value.stream.cancel()
+        }
+    }
+    await sending
+
+    t.ok(chat, 'later messages still arrive')
+})
+
 /**
  * An in-memory connection: what is written to `writer` comes out of
  * `receiveFiles()`. `out` resolves with everything that came out, once
  * the writer is closed.
  */
-function link (opts?:ReceiveFilesOptions):{
+function link (opts?:ReceiveFilesOptions&{ mode?:'blob' }):{
     writer:WritableStreamDefaultWriter<Incoming>;
     out:Promise<(Incoming|FileEvent)[]>;
 } {
@@ -263,7 +457,67 @@ async function collect<T> (rs:ReadableStream<T>):Promise<T[]> {
     }
 }
 
-function isEvent (item:Incoming|FileEvent):item is FileEvent {
+/**
+ * Like `link`, in stream mode. The caller reads `readable`.
+ */
+function streamLink (opts?:ReceiveFilesOptions):{
+    writer:WritableStreamDefaultWriter<Incoming>;
+    readable:ReadableStream<Incoming|FileStreamEvent>;
+} {
+    const ts = new TransformStream<Incoming, Incoming>()
+    const writer = ts.writable.getWriter()
+    const readable = ts.readable.pipeThrough(receiveFiles({
+        ...opts,
+        mode: 'stream'
+    }))
+    return { writer, readable }
+}
+
+/**
+ * Read `readable` to its end, and read every file stream it carries.
+ * `streamError` is the first error a file stream gave, if any.
+ */
+async function drainStreams (
+    readable:ReadableStream<Incoming|FileStreamEvent>
+):Promise<{
+    items:(Incoming|FileStreamEvent)[];
+    streamError:unknown;
+}> {
+    let streamError:unknown = null
+    const reads:Promise<unknown>[] = []
+    const items = await collect(readable.pipeThrough(
+        new TransformStream<Incoming|FileStreamEvent,
+            Incoming|FileStreamEvent>({
+            transform (item, controller) {
+                if (isEvent(item) && item.type === 'file') {
+                    reads.push(readAll(item.stream).catch(err => {
+                        streamError ??= err
+                    }))
+                }
+                controller.enqueue(item)
+            }
+        })
+    ))
+    await Promise.all(reads)
+    return { items, streamError }
+}
+
+async function readAll (
+    rs:ReadableStream<Uint8Array>
+):Promise<Uint8Array> {
+    const parts = await collect(rs)
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0))
+    let at = 0
+    for (const p of parts) {
+        out.set(p, at)
+        at += p.byteLength
+    }
+    return out
+}
+
+function isEvent<E extends FileEvent|FileStreamEvent> (
+    item:Incoming|E
+):item is E {
     return typeof item !== 'string' && !(item instanceof Uint8Array)
 }
 

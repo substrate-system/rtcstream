@@ -645,9 +645,11 @@ function receiveFiles (
 ):TransformStream<Incoming, Incoming|FileEvent>
 
 interface ReceiveFilesOptions {
-    mode?:FileMode;  // 'blob', the default
+    mode?:FileMode;  // 'blob' (the default) or 'stream'
     maxFileSize?:number;  // bytes, no limit by default
 }
+
+type FileMode = 'blob'|'stream'
 ```
 
 A `TransformStream` for a connection's readable. Messages that are not
@@ -717,6 +719,56 @@ for await (const msg of incoming) {
     }
 }
 ```
+
+### Stream mode
+
+With `mode: 'stream'`, each file arrives as a `ReadableStream` of its
+bytes instead of a `Blob`, so a large file never has to fit in memory.
+The events are `FileStreamEvent`s:
+
+```ts
+type FileStreamEvent =
+    FileStreamStartEvent|
+    FileProgressEvent|
+    FileStreamCompleteEvent|
+    FileErrorEvent
+
+interface FileStreamStartEvent extends FileStartEvent {
+    stream:ReadableStream<Uint8Array>;  // the file's bytes
+}
+
+interface FileStreamCompleteEvent {
+    type:'complete';
+    id:number;  // no blob: the bytes went through the stream
+}
+```
+
+The file's stream closes at the end of the file, just before
+`complete`. When the file gets `error`, its stream errors too. When the
+connection's readable errors, the output errors as with any
+`pipeThrough`, and so does the stream of every unfinished file.
+
+```js
+const incoming = conn.readable.pipeThrough(receiveFiles({
+    mode: 'stream'
+}))
+
+for await (const msg of incoming) {
+    if (typeof msg === 'string') {
+        console.log('chat', msg)
+    } else if (!(msg instanceof Uint8Array) && msg.type === 'file') {
+        // do not await here: read the file next to the other messages
+        msg.stream.pipeTo(await openFileSink(msg.name))
+            .catch(err => console.log('failed', err))
+    }
+}
+```
+
+**Read every file's stream.** The transform waits while a file's stream
+is full, so the connection's whole readable waits with it. If the app
+does not read a file's stream, nothing after that file's bytes comes
+out, chat included (head-of-line blocking). To drop a file, cancel its
+stream: its remaining bytes are then discarded.
 
 ### Wire format
 
