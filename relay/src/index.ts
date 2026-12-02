@@ -1,0 +1,91 @@
+/**
+ * The relay: a Cloudflare Worker that introduces two WebRTC peers. A
+ * WebSocket upgrade on `/<room>` joins that room. Every text message
+ * from one socket is forwarded unchanged to the other sockets in the
+ * room, never back to the sender. The relay does not parse or rewrite
+ * messages, so peers use the stock `fromWebSocket` adapter.
+ *
+ * Each room is one Durable Object, addressed by name. It uses the
+ * WebSocket Hibernation API, so an idle room costs nothing.
+ */
+import { DurableObject } from 'cloudflare:workers'
+
+export interface Env {
+    ROOMS:DurableObjectNamespace<Room>;
+    /** Comma-separated origins that may connect. */
+    ALLOWED_ORIGINS:string;
+}
+
+export default {
+    async fetch (req:Request, env:Env):Promise<Response> {
+        if (req.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+            return new Response('Expected a WebSocket upgrade', {
+                status: 426
+            })
+        }
+
+        const origin = req.headers.get('Origin')
+        if (!origin || !allowedOrigins(env).has(origin)) {
+            return new Response('Origin not allowed', { status: 403 })
+        }
+
+        const name = new URL(req.url).pathname.slice(1)
+        if (!name) return new Response('Missing room', { status: 404 })
+
+        return env.ROOMS.get(env.ROOMS.idFromName(name)).fetch(req)
+    }
+} satisfies ExportedHandler<Env>
+
+function allowedOrigins (env:Env):Set<string> {
+    return new Set(
+        (env.ALLOWED_ORIGINS ?? '')
+            .split(',')
+            .map(s => s.trim())
+            .filter(Boolean)
+    )
+}
+
+/**
+ * One room. Holds the room's sockets through the Hibernation API, so
+ * the object can be evicted between messages without dropping them.
+ */
+export class Room extends DurableObject<Env> {
+    async fetch (_req:Request):Promise<Response> {
+        const [client, server] = Object.values(new WebSocketPair())
+        this.ctx.acceptWebSocket(server)
+        return new Response(null, { status: 101, webSocket: client })
+    }
+
+    async webSocketMessage (
+        ws:WebSocket,
+        message:string|ArrayBuffer
+    ):Promise<void> {
+        // Signal messages are JSON text. Binary frames are not part of
+        // the protocol, so they are not forwarded.
+        if (typeof message !== 'string') return
+        for (const other of this.ctx.getWebSockets()) {
+            if (other === ws) continue
+            try {
+                other.send(message)
+            } catch (_err) {
+                // the other socket is closing; it leaves the room
+            }
+        }
+    }
+
+    async webSocketClose (
+        ws:WebSocket,
+        code:number,
+        reason:string
+    ):Promise<void> {
+        // Complete the closing handshake. Once closed, the socket is no
+        // longer in `getWebSockets()`, so its slot is free.
+        // 1005 and 1006 mean "no code" and may not be sent.
+        const reply = code === 1005 || code === 1006 ? 1000 : code
+        try {
+            ws.close(reply, reason)
+        } catch (_err) {
+            // already closed
+        }
+    }
+}

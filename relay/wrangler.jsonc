@@ -1,0 +1,21 @@
+// The relay: a Worker that joins two WebSocket peers in a room. See the
+// "Relay" section of the README.
+{
+    "$schema": "../node_modules/wrangler/config-schema.json",
+    "name": "rtcstream-relay",
+    "main": "src/index.ts",
+    "compatibility_date": "2026-11-01",
+    "durable_objects": {
+        "bindings": [
+            { "name": "ROOMS", "class_name": "Room" }
+        ]
+    },
+    "migrations": [
+        { "tag": "v1", "new_sqlite_classes": ["Room"] }
+    ],
+    "vars": {
+        // Comma-separated. The GitHub Pages origin, then the Vite dev
+        // server's origins.
+        "ALLOWED_ORIGINS": "https://substrate-system.github.io,http://localhost:5173,http://127.0.0.1:5173"
+    }
+}

@@ -37,7 +37,7 @@
   },
   "scripts": {
     "lint": "eslint \"./**/*.{ts,js}\"",
-    "test": "npm run build && npm run test:bundle && npm run test:cjs && npm run test:node && npm run test:browser && npm run test:cross",
+    "test": "npm run build && npm run test:bundle && npm run test:cjs && npm run test:node && npm run test:browser && npm run test:cross && npm run test:relay",
     "test:bundle": "node ./test/bundle.mjs | node ./test/tap-strict.mjs",
     "build-cjs": "node ./scripts/build-cjs.mjs",
     "build-cjs:min": "node ./scripts/build-cjs.mjs --minify",
@@ -56,7 +56,9 @@
     "test:browser": "esbuild ./test/index.ts --bundle | tapout -b chromium -t 60000 | node ./test/tap-strict.mjs",
     "test:firefox": "esbuild ./test/index.ts --bundle | tapout -b firefox -t 60000 | node ./test/tap-strict.mjs",
     "test:webkit": "esbuild ./test/index.ts --bundle | tapout -b webkit -t 60000 | node ./test/tap-strict.mjs",
-    "test:cross": "node ./test/cross/run.mjs | node ./test/tap-strict.mjs"
+    "test:cross": "node ./test/cross/run.mjs | node ./test/tap-strict.mjs",
+    "test:relay": "node ./test/relay/run.mjs | node ./test/tap-strict.mjs",
+    "deploy:relay": "wrangler deploy --config ./relay/wrangler.jsonc"
   },
   "peerDependencies": {
     "node-datachannel": "^0.33.7"
@@ -67,6 +69,7 @@
     }
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
     "@preact/preset-vite": "^2.10.5",
     "@preact/signals": "^2.11.4",
     "@substrate-system/button": "^0.0.56",
@@ -90,6 +93,7 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.62.0",
     "vite": "^8.1.0",
+    "wrangler": "^4.170.0",
     "ws": "^8.23.1"
   },
   "author": "nichoth <nichoth@nichoth.com> (https://nichoth.com)",
