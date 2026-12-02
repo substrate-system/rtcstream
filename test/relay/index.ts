@@ -3,6 +3,8 @@
  * Each test picks its own room, so tests never see each other's
  * traffic.
  */
+import http from 'node:http'
+import { randomBytes } from 'node:crypto'
 import { test } from '@substrate-system/tapzero'
 import { connect, finish } from '#rtc'
 import { fromWebSocket } from '../../src/signaling.js'
@@ -138,16 +140,53 @@ test('a sender does not get its own message back', async t => {
     b.close()
 })
 
-test('an upgrade from a disallowed origin is refused', async t => {
-    const ws = socket(room('origin'), 'https://elsewhere.example')
-    const outcome = await new Promise<string>(resolve => {
-        ws.addEventListener('open', () => resolve('open'), { once: true })
-        ws.addEventListener('error', () => resolve('refused'), {
-            once: true
+/**
+ * Send a raw WebSocket upgrade for a room with exactly these headers,
+ * and resolve with the HTTP status. Unlike `WebSocket`, this tells a
+ * refused origin (403) apart from any other failed upgrade.
+ */
+function upgradeStatus (
+    name:string,
+    headers:Record<string, string>
+):Promise<number> {
+    const url = new URL(RELAY_URL.replace(/^ws/, 'http') + '/' + name)
+    return new Promise((resolve, reject) => {
+        const req = http.get(url, {
+            headers: {
+                Connection: 'Upgrade',
+                Upgrade: 'websocket',
+                'Sec-WebSocket-Version': '13',
+                'Sec-WebSocket-Key': randomBytes(16).toString('base64'),
+                ...headers
+            }
         })
+        req.on('upgrade', (res, sock) => {
+            sock.destroy()
+            resolve(res.statusCode ?? 0)
+        })
+        req.on('response', res => {
+            res.resume()
+            resolve(res.statusCode ?? 0)
+        })
+        req.on('error', reject)
     })
-    t.equal(outcome, 'refused', 'the socket never opens')
-    ws.close()
+}
+
+test('an upgrade from a disallowed origin is refused', async t => {
+    const name = room('origin')
+    t.equal(await upgradeStatus(name, { Origin: ALLOWED }), 101,
+        'the same room accepts an allowed origin')
+    t.equal(
+        await upgradeStatus(name, { Origin: 'https://elsewhere.example' }),
+        403,
+        'a disallowed origin gets 403'
+    )
+})
+
+test('an upgrade with no Origin header is refused', async t => {
+    const name = room('no-origin')
+    t.equal(await upgradeStatus(name, {}), 403,
+        'a request with no Origin gets 403')
 })
 
 test('after a socket leaves, a new one joins the one that stayed',
