@@ -274,3 +274,89 @@ Effort: high. Agent exit: 0. Subagents: 0. Cost: $0.88. Checked items: "Two Node
   full `npm test`.
 
 ---
+<!-- redeye:entry ticket=cloudflare-relay:4 attempt=1 outcome=done -->
+## 2026-12-02 10:30 -- cloudflare-relay/04 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $1.31. Checked items: "With no TURN secrets set, the endpoint returns only the Cloudflare STUN entry", "With TURN secrets set and the credentials API stubbed, the endpoint returns the STUN entry plus the stubbed TURN entries", "The response carries a CORS header for an allowed origin, and none for a disallowed origin", "Neither the TURN key id nor the API token appears in any response body or header".
+
+### Agent notes
+# Notes: 04-ice-server-endpoint, attempt 1
+
+## Implemented
+- `GET /ice-servers` on the relay Worker (`relay/src/index.ts`).
+  Always `[{urls:'stun:stun.cloudflare.com:3478'}, ...turn]`.
+- TURN: POST `${TURN_API}/turn/keys/<TURN_KEY_ID>/credentials/
+  generate-ice-servers`, `Authorization: Bearer <TURN_API_TOKEN>`,
+  body `{ttl: 7200}`. Keeps only entries with username + credential
+  (the API's own STUN entries would duplicate ours). Accepts
+  `iceServers` as an array or a single object. On API failure: STUN
+  only, logs the status (never the token).
+- TTL: 2 hours. Recorded in relay/README.md (new file; ticket 02 had
+  set up no README section, ticket 03 said "README.md or
+  relay/README.md, whichever ticket 02 set up").
+- CORS: allowed origin -> 200 + ACAO: origin, Vary: Origin,
+  Cache-Control: no-store. Disallowed or missing Origin -> 403, no
+  ACAO, and no TURN API call. Non-GET from allowed origin -> 405.
+- Secret names in a comment in wrangler.jsonc; `.dev.vars` added to
+  .gitignore.
+
+## Deviation: stub mechanism
+- Spec says "Miniflare's outbound fetch hook". Wrangler's
+  `createTestHarness` exposes no outbound option, and using raw
+  Miniflare (5.x beta, transitive dep) would mean re-bundling the
+  Worker by hand. Instead: Worker var `TURN_API` (defaults to
+  https://rtc.live.cloudflare.com/v1), a Node HTTP stub in
+  test/relay/run.mjs, and a second harness with `vars` + `secrets`.
+  Real API is never called from tests. The stub answers 401 unless
+  path, method and bearer token match, so the TURN test also proves
+  the relay sends the right request.
+
+## Tests (test/relay/index.ts)
+- STUN only with no secrets; STUN + stub TURN with secrets; CORS for
+  allowed vs disallowed; key id/token absent from headers + body for
+  both origins. Saw all red before the route existed. Leak test seen
+  red by adding an `X-Leak: TURN_KEY_ID` header, then reverted.
+
+## Real-API shape is unverified
+- The generate-ice-servers request/response shape comes from memory,
+  not docs (no web research allowed). Ticket 06 (deploy and verify)
+  should confirm production returns TURN entries.
+
+---
+<!-- redeye:entry ticket=cloudflare-relay:3 attempt=1 outcome=done -->
+## 2026-12-02 10:33 -- cloudflare-relay/03 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $1.11. Checked items: "A third socket in a room that already has two is closed with the room-full close code, and the two existing sockets keep exchanging messages", "Sending faster than the rate cap closes the sending socket with the rate close code", "A room name that is too long, or uses a disallowed character, cannot join", "The relay README section lists every limit and close code".
+
+### Agent notes
+# Notes: 03-relay-limits
+
+## Decisions
+- Close codes live in `relay/src/close-codes.ts` (no Workers types), so
+  the relay tests and the demo (ticket 05) import the same values.
+- Bad room names: accepted then closed by the Worker (not the Durable
+  Object) with their own code, so a browser can tell why.
+
+## Limits chosen
+- Capacity 2 (4000), 16 KiB UTF-8 bytes per message (4001), 100
+  messages per fixed 10 s window per socket (4002), room names
+  `^[A-Za-z0-9_-]{1,64}$` on the raw path (4003). Missing room stays
+  404; non-upgrade stays 426.
+- Rate window is in `serializeAttachment`, so it survives hibernation.
+- Binary frames count toward size/rate but are still not forwarded.
+
+## Items
+- Each limit: test written first, seen red (timeout, since no close
+  arrived), then green. Commits a955268.. for each item.
+- README item: docs only, no test. Created `relay/README.md` (ticket 02
+  had no relay README section).
+- Do NOT export constants from relay/src/index.ts: workerd treats
+  named exports of the main module as entrypoints.
+- Demo note for ticket 05: percent-escaped room names are rejected, so
+  the demo must keep hashes to the allowed character set (or map them).
+
+## Final gate
+- lint clean, `tsc -p relay` clean, root tsc exit 0, `npm test` exit 0
+  (relay 17/17).
+
+---
