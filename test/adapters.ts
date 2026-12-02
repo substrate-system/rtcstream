@@ -1,10 +1,7 @@
 import { test } from '@substrate-system/tapzero'
 import { connect } from '#rtc'
-import {
-    fromMessagePort,
-    fromCallbacks,
-    fromBroadcastChannel
-} from '../src/signaling.js'
+import { fromMessagePort, fromCallbacks } from '../src/signaling.js'
+import { fromBroadcastChannel } from '../src/broadcast-channel.js'
 import type { Signaling, SignalMessage } from '../src/signaling.js'
 import { loopback, roundTrip, closeBoth } from './helpers.js'
 

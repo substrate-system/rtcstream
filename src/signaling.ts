@@ -136,21 +136,9 @@ export function fromMessagePort<T = unknown> (
 }
 
 /**
- * Signaling over a `BroadcastChannel` (structured clone). Every other
- * instance with the same name receives what this one posts, so use one
- * name per pair of peers, or a `filter`.
+ * Callbacks over a port that posts and receives structured clones.
  */
-export function fromBroadcastChannel<T = unknown> (
-    bc:BroadcastChannel,
-    opts?:AdapterOptions<T>
-):Signaling {
-    return fromCallbacks<T>(cloneCallbacks(bc), opts)
-}
-
-/**
- * Callbacks over anything that posts and receives structured clones.
- */
-function cloneCallbacks<T> (target:MessagePort|BroadcastChannel):Callbacks<T> {
+function cloneCallbacks<T> (target:MessagePort):Callbacks<T> {
     return {
         send: data => target.postMessage(data),
         onMessage: onData => {
