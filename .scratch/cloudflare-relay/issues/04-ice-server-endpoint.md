@@ -29,11 +29,11 @@ Notes:
 - Ticket 03 also edits the Worker. If both run in parallel, expect a
   small merge.
 
-- [ ] With no TURN secrets set, the endpoint returns only the
+- [x] With no TURN secrets set, the endpoint returns only the
       Cloudflare STUN entry
-- [ ] With TURN secrets set and the credentials API stubbed, the
+- [x] With TURN secrets set and the credentials API stubbed, the
       endpoint returns the STUN entry plus the stubbed TURN entries
-- [ ] The response carries a CORS header for an allowed origin, and
+- [x] The response carries a CORS header for an allowed origin, and
       none for a disallowed origin
-- [ ] Neither the TURN key id nor the API token appears in any
+- [x] Neither the TURN key id nor the API token appears in any
       response body or header
