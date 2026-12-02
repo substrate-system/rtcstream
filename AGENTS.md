@@ -91,6 +91,15 @@ shares one copy of `index`. `npm run test:cjs` checks this against
   rewrite or drop writes, and can inject messages into the readable.
   `connect()` runs the `hello` tie-break before it creates the peer
   connection, so nothing but `hello` is written until roles settle.
+  So a side's first written `description` proves its roles are settled
+  and it has not opened: inject there to hit the window before open
+  (see `test/roles.ts`). Drop every non-`hello` write to keep both
+  sides from ever opening. To observe the peer connection of a
+  `connect()` that rejects, pass a recording subclass of `#rtc`'s
+  `RTCPeerConnection` as the `RTCPeerConnection` option.
+- To run one test file alone, bundle a scratch entry that imports it
+  and ends with an `all done` test calling `finish()` from `#rtc`
+  (`test.only` works too). Delete the scratch entry afterwards.
 - A broken signaling protocol that ping-pongs through `pair()` runs on
   microtasks only, so it starves the event loop and the Node watchdog
   never fires. Run such experiments under `timeout`.

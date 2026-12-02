@@ -192,6 +192,29 @@ How it connects:
       }
   }
   ```
+- **Peer restart.** When roles come from the nonce tie-break, and the
+  other peer restarts (for example, its tab reloads) before the channel
+  opens, its fresh `hello` carries a new nonce. `connect()` then stops
+  waiting for the old peer: it closes its peer connection, releases the
+  signaling locks, and rejects with an `Error` named `PeerRestartError`.
+  Call `connect()` again to connect to the new peer. A `hello` that
+  repeats the settled nonce is ignored. After the channel opens, every
+  `hello` is ignored, and an open connection ends only when the channel
+  closes or fails. With an explicit `polite`, no restart is detected.
+
+  ```ts
+  async function join ():Promise<Connection> {
+      try {
+          return await connect({ signaling })
+      } catch (err) {
+          if ((err as Error).name === 'PeerRestartError') {
+              // the other peer restarted before the channel opened
+              return join()
+          }
+          throw err
+      }
+  }
+  ```
 
 `connect()` sets `maxMessageSize` from `pc.sctp.maxMessageSize`, so a
 write that is too large rejects and the channel stays open.

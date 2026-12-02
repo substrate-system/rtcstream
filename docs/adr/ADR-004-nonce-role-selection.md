@@ -28,7 +28,9 @@ sender has seen:
 - On a `hello` with a different nonce, settle roles (lower nonce is
   polite). If its `ack` is not our current nonce, reply with
   `{type: 'hello', nonce, ack: remoteNonce}` first.
-- After roles are settled, ignore every `hello`.
+- After roles are settled, ignore every `hello`. *Superseded by
+  [ADR-009][adr-009] for the window before the channel opens: a `hello`
+  with a new nonce there rejects `connect()` with `PeerRestartError`.*
 
 The step-by-step protocol and worked cases are in the
 [spec](../../.scratch/rtcstream/spec.md) under "Nonce tie-break".
@@ -55,5 +57,8 @@ Alternatives considered:
 - A peer that restarts mid-connection is ignored until the surviving
   peer calls `connect()` again. Its fresh, unacknowledged `hello` then
   completes the exchange. Automatic reconnection stays with the caller.
+  A peer that restarts before open makes the surviving `connect()`
+  reject ([ADR-009][adr-009]).
 
 [adr-003]: ADR-003-perfect-negotiation-prenegotiated-channel.md
+[adr-009]: ADR-009-peer-restart-before-open.md

@@ -44,6 +44,10 @@ term. Mechanics live in the [ADRs](adr/INDEX.md) and the
   peer that starts late still learns the other's nonce.
 - **Ack** -- The `ack` field of a `hello`: the remote nonce the sender
   has seen.
+- **Peer restart** -- The other peer starting over (for example, its
+  tab reloads) after the nonce tie-break settled roles and before the
+  channel opened. It shows as a `hello` with a new nonce, and
+  `connect()` rejects with `PeerRestartError`.
 - **Pre-negotiated channel** -- A data channel that both peers create
   with `negotiated: true` and an agreed `id`, instead of one peer
   receiving it through `ondatachannel`.
