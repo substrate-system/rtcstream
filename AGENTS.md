@@ -178,6 +178,13 @@ shares one copy of `index`. `npm run test:cjs` checks this against
   would. Read raw sockets through `inbox()` so no message is missed.
 - To prove a relay test can fail, break the relay on purpose (for
   example, echo to the sender), watch the test go red, then revert.
+- `createTestHarness` has no outbound-fetch hook. To stub an API the
+  relay calls (Cloudflare TURN), make its base URL a Worker var
+  (`TURN_API`), start a Node HTTP stub in `run.mjs`, and run a second
+  harness with `vars`/`secrets` overrides pointing at it. Two
+  harnesses run side by side fine. Tests never call real Cloudflare
+  APIs. The relay's README (`relay/README.md`) records its limits,
+  secrets and the `wrangler secret put` commands.
 - npm blocks workerd's postinstall script (`allowScripts`), but the
   platform binary arrives as an optional dependency and works without
   it.

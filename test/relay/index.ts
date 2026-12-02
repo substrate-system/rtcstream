@@ -9,6 +9,12 @@ import { fromWebSocket } from '../../src/signaling.js'
 import { loopback } from '../helpers.js'
 
 declare const RELAY_URL:string
+declare const TURN_RELAY_URL:string
+/** The fake secrets the TURN relay runs with. */
+declare const TURN_KEY_ID:string
+declare const TURN_API_TOKEN:string
+/** The TURN entries the stubbed credentials API returns. */
+declare const STUB_TURN:RTCIceServer[]
 
 /** A local dev origin from the relay's allowlist. */
 const ALLOWED = 'http://localhost:5173'
@@ -174,6 +180,60 @@ test('after a socket leaves, a new one joins the one that stayed',
         stays.close()
         joins.close()
     })
+
+/**
+ * The relay's HTTP base URL. `TURN_RELAY_URL` is a second relay with
+ * TURN secrets set, whose credentials API is the runner's local stub.
+ */
+const HTTP_URL = RELAY_URL.replace(/^ws/, 'http')
+const TURN_HTTP_URL = TURN_RELAY_URL.replace(/^ws/, 'http')
+
+const STUN = { urls: 'stun:stun.cloudflare.com:3478' }
+
+function iceServers (base:string, origin = ALLOWED):Promise<Response> {
+    return fetch(base + '/ice-servers', { headers: { Origin: origin } })
+}
+
+test('with no TURN secrets the ICE servers are STUN only', async t => {
+    const res = await iceServers(HTTP_URL)
+    t.equal(res.status, 200, 'the request succeeds')
+    t.deepEqual(await res.json(), [STUN], 'only Cloudflare STUN')
+})
+
+test('with TURN secrets the ICE servers add the TURN entries',
+    async t => {
+        const res = await iceServers(TURN_HTTP_URL)
+        t.equal(res.status, 200, 'the request succeeds')
+        t.deepEqual(await res.json(), [STUN, ...STUB_TURN],
+            'Cloudflare STUN, then the stubbed TURN entries')
+    })
+
+test('the ICE server response has CORS only for allowed origins',
+    async t => {
+        const ok = await iceServers(TURN_HTTP_URL)
+        t.equal(ok.headers.get('Access-Control-Allow-Origin'), ALLOWED,
+            'an allowed origin gets a CORS header for itself')
+        await ok.body?.cancel()
+
+        const bad = await iceServers(TURN_HTTP_URL,
+            'https://elsewhere.example')
+        t.equal(bad.headers.get('Access-Control-Allow-Origin'), null,
+            'a disallowed origin gets no CORS header')
+        await bad.body?.cancel()
+    })
+
+test('the TURN key id and API token never leave the relay', async t => {
+    for (const origin of [ALLOWED, 'https://elsewhere.example']) {
+        const res = await iceServers(TURN_HTTP_URL, origin)
+        const text = [
+            ...res.headers.entries()
+        ].flat().join('\n') + '\n' + await res.text()
+        t.ok(!text.includes(TURN_KEY_ID),
+            `the key id is not in the response (${origin})`)
+        t.ok(!text.includes(TURN_API_TOKEN),
+            `the API token is not in the response (${origin})`)
+    }
+})
 
 test('all done', () => {
     finish()
