@@ -37,6 +37,45 @@ function socket (name:string, origin = ALLOWED):WebSocket {
     })
 }
 
+/**
+ * Resolve with the socket once it opens. Reject if it closes first.
+ */
+function open (ws:WebSocket):Promise<WebSocket> {
+    return new Promise((resolve, reject) => {
+        ws.addEventListener('open', () => resolve(ws), { once: true })
+        ws.addEventListener('close', ev => {
+            reject(new Error('closed before open: ' + ev.code))
+        }, { once: true })
+    })
+}
+
+interface Inbox {
+    /** The next text message, in arrival order. */
+    next():Promise<string>;
+}
+
+/**
+ * Queue a socket's messages from now on, so a test can read them in
+ * order without missing one that arrives early.
+ */
+function inbox (ws:WebSocket):Inbox {
+    const queued:string[] = []
+    const waiting:((msg:string) => void)[] = []
+    ws.addEventListener('message', ev => {
+        const msg = String(ev.data)
+        const resolve = waiting.shift()
+        if (resolve) resolve(msg)
+        else queued.push(msg)
+    })
+    return {
+        next () {
+            const msg = queued.shift()
+            if (msg !== undefined) return Promise.resolve(msg)
+            return new Promise(resolve => waiting.push(resolve))
+        }
+    }
+}
+
 test('two peers connect through a relay room', async t => {
     const name = room('peers')
     const wsA = socket(name)
@@ -58,6 +97,26 @@ test('two peers connect through a relay room', async t => {
     b.close()
     wsA.close()
     wsB.close()
+})
+
+test('a message in one room never reaches another room', async t => {
+    const one = room('isolated-one')
+    const two = room('isolated-two')
+    const a1 = await open(socket(one))
+    const a2 = await open(socket(one))
+    const b1 = await open(socket(two))
+    const b2 = await open(socket(two))
+    const inA2 = inbox(a2)
+    const inB1 = inbox(b1)
+
+    a1.send('in room one')
+    t.equal(await inA2.next(), 'in room one', 'room one gets it')
+    // If room one's message leaked, b1 would read it before this one.
+    b2.send('in room two')
+    t.equal(await inB1.next(), 'in room two',
+        'room two reads only its own message')
+
+    for (const ws of [a1, a2, b1, b2]) ws.close()
 })
 
 test('all done', () => {
