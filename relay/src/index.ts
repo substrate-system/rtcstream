@@ -103,11 +103,12 @@ const TURN_TTL = 2 * 60 * 60
 
 export default {
     async fetch (req:Request, env:Env):Promise<Response> {
-        if (new URL(req.url).pathname === '/ice-servers') {
-            return iceServersRoute(req, env)
-        }
-
+        // Route on the upgrade first, so a room may be named
+        // `ice-servers` too.
         if (req.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+            if (new URL(req.url).pathname === '/ice-servers') {
+                return iceServersRoute(req, env)
+            }
             return new Response('Expected a WebSocket upgrade', {
                 status: 426
             })

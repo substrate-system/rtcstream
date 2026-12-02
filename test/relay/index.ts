@@ -425,6 +425,17 @@ test('a bad room name cannot join', async t => {
     ok.close()
 })
 
+test('a room named like the ICE server route still joins', async t => {
+    const result = await join('ice-servers')
+    t.ok(typeof result !== 'number',
+        'a socket to the "ice-servers" room is admitted')
+    if (typeof result !== 'number') result.close()
+
+    const res = await iceServers(HTTP_URL)
+    t.equal(res.status, 200, 'GET /ice-servers still answers')
+    await res.body?.cancel()
+})
+
 test('all done', () => {
     finish()
 })
