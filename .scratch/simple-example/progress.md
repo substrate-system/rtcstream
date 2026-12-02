@@ -18,4 +18,7 @@ Started: 2026-12-02T21:52:42.082Z
   branch: rtcstream--simple-example-04-files-stream-mode
   exit: 0
   completed: 2026-12-02T22:11:44.722Z
-- [ ] 05-demo-join.md
+- [x] 05-demo-join.md
+  branch: rtcstream--simple-example-05-demo-join
+  exit: 0
+  completed: 2026-12-02T22:11:47.787Z
