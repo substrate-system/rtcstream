@@ -190,6 +190,11 @@ shares one copy of `index`. `npm run test:cjs` checks this against
   writable in a `WritableStream` whose `abort()` errors the file
   streams. A write blocked on backpressure defers that abort until it
   settles.
+- To hit the moment a given `sendFile` write is pending, write into a
+  `WritableStream` whose sink forwards each message into
+  `receiveFiles()` and holds the write until the receiver's matching
+  event is read (an empty file gives `file`, then `complete`). To make
+  the first write wait, do not read the output until after the abort.
 - In stream mode, a test that reads only the output stalls once a file
   stream fills. Read each file's stream next to the output (see
   `drainStreams` in `test/files.ts`).
