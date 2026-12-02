@@ -627,6 +627,9 @@ end message is written, and rejects if a write rejects.
 - `onProgress` is called after each frame with the bytes sent so far.
 - When `signal` aborts, `sendFile` stops reading the file, tells the
   receiver on a best-effort basis, and rejects with `signal.reason`.
+  Once the last frame is sent and the end message is queued, the file
+  is complete for the receiver: an abort after that is ignored, and
+  `sendFile` resolves.
 
 ```js
 const controller = new AbortController()

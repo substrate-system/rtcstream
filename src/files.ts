@@ -120,6 +120,10 @@ const ids = new WeakMap<object, number>()
  * control message, the bytes as binary frames, then an end control
  * message. Each write is awaited, so the connection's backpressure
  * paces the transfer. The caller keeps owning `writer`.
+ *
+ * `signal` cancels the transfer until the end message is queued. After
+ * that, the file is complete for the receiver, and `sendFile` resolves
+ * once the end message is written.
  */
 export async function sendFile (
     writer:FileWriter,
@@ -162,7 +166,9 @@ export async function sendFile (
         throw err
     }
 
-    await send(writer, control({ [KEY]: 'end', id }), signal)
+    // Once `end` is queued, the receiver completes the file, so an abort
+    // from here on no longer cancels the transfer.
+    await writer.write(control({ [KEY]: 'end', id }))
 }
 
 /**

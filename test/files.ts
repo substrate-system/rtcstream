@@ -205,6 +205,44 @@ test('files: aborting during the start write gives error', async t => {
         items.indexOf('after'), 'the error comes before the next message')
 })
 
+test('files: an abort after the file completes does not reject',
+    async t => {
+        // Each write is held until the receiver emits its event. An empty
+        // file gives one event per control message: `file`, then
+        // `complete`. Abort when `complete` arrives, before the last
+        // write settles.
+        const inner = new TransformStream<Incoming, Incoming>()
+        const innerWriter = inner.writable.getWriter()
+        const events = inner.readable.pipeThrough(receiveFiles())
+            .getReader()
+        const ac = new AbortController()
+        const seen:FileEvent[] = []
+        const sink = new WritableStream<string|Uint8Array>({
+            async write (msg) {
+                innerWriter.write(msg).catch(() => {})
+                const { value } = await events.read()
+                seen.push(value as FileEvent)
+                if ((value as FileEvent).type === 'complete') {
+                    ac.abort(new Error('too late'))
+                }
+            }
+        })
+
+        const writer = sink.getWriter()
+        const result = await sendFile(writer, new Blob([]), {
+            name: 'empty',
+            signal: ac.signal
+        }).then(() => 'resolved', () => 'rejected')
+
+        t.ok(seen.some(e => e.type === 'complete'),
+            'the receiver completed the file')
+        t.equal(result, 'resolved',
+            'sendFile should resolve, since the file completed')
+        await writer.close()
+        await innerWriter.close()
+        events.releaseLock()
+    })
+
 test('files: an input that ends mid-file gives error', async t => {
     const ts = new TransformStream<Incoming, Incoming>()
     const writer = ts.writable.getWriter()
