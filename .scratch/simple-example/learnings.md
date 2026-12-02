@@ -143,3 +143,172 @@ Effort: medium. Agent exit: 0. Subagents: 0. Cost: $1.39. Checked items: "With t
   return); its test was proved by mutation instead of a red run.
 
 ---
+<!-- redeye:entry ticket=simple-example:5 attempt=1 outcome=tests -->
+## 2026-12-02 14:07 -- simple-example/05 attempt 1 -- failed (tests)
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $1.21. Checked items: "Two pages in separate browser contexts on one room reach the open status and exchange chat messages", "A file sent in each direction arrives, shows progress, and opens as a download link", "Reloading one page reconnects it to the other", "A page in a third context shows the room-full status, and the two connected pages stay connected", "`example/protocol.ts` is gone, the example has no restart watcher and no `for(;;)` loop, and `npx tsc` and the example build pass", "AGENTS.md "Demo" no longer mentions the protocol module, and describes `join()` and the file module".
+
+Test gate failed.
+Last 40 lines of `05-demo-join.test.log`:
+```
+ok 253 should reject with an Error
+# an explicit undefined RTCPeerConnection keeps the default
+ok 254 should carry data both ways
+# custom channel label and id are used on both peers
+ok 255 label on a
+ok 256 label on b
+ok 257 id on a
+ok 258 id on b
+# all done
+
+1..258
+# tests 258
+# pass  258
+
+# ok
+npm notice run @substrate-system/rtcstream@0.0.0 test:browser
+npm notice run esbuild ./test/index.ts --bundle | tapout -b chromium -t 60000 | node ./test/tap-strict.mjs
+node:events:505
+    throw er; // Unhandled 'error' event
+    ^
+
+Error: listen EADDRINUSE: address already in use :::8123
+    at Server.setupListenHandle [as _listen2] (node:net:2390:16)
+    at listenInCluster (node:net:2499:12)
+    at Server.listen (node:net:2624:7)
+    at runTestsInBrowser (file:///Users/nick/code/rtcstream.simple-example-05-demo-join/node_modules/@substrate-system/tapout/dist/index.js:111:12)
+    at main (file:///Users/nick/code/rtcstream.simple-example-05-demo-join/node_modules/@substrate-system/tapout/dist/cli.js:108:11)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+Emitted 'error' event on Server instance at:
+    at emitErrorNT (node:net:2478:8)
+    at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {
+  code: 'EADDRINUSE',
+  errno: -48,
+  syscall: 'listen',
+  address: '::',
+  port: 8123
+}
+
+Node.js v26.11.1
+# tap-strict: the run did not finish cleanly
+```
+
+### Agent notes
+# Ticket 05: demo join()
+
+No test-first: the demo has no automated tests (AGENTS.md, "Demo"); the
+test seams are the package surface. Checked end to end instead with a
+Playwright script (`.redeye/e2e.mjs`, not committed) against
+`BROWSER=none npm start`.
+
+## Changes
+- example/index.ts: `run()`'s `for(;;)` -> recursive `join()` that calls
+  `tryOnce()` (async: ICE servers -> socket -> connect -> use) and
+  schedules the next `join()` with setTimeout unless leaving. The socket
+  is still opened after the ICE fetch, so the adapter subscribes before
+  any peer message can arrive.
+- Backoff in `onFail()`: bad room stops; room full -> 2 s + `full`;
+  PeerRestartError -> random <= 1 s; other error -> shown, 2 s; plain
+  abort (page leaving) -> stop. A closed connection -> random <= 1 s.
+- `relayFilter` is now a plain filter: drops `pong`, marks admitted. No
+  restart watcher.
+- Chat is plain strings. Receive is one `pipeThrough(receiveFiles())`
+  into a WritableStream sink; sending uses `sendFile` with onProgress.
+  Removed `@substrate-system/stream` and `chunk` imports from the demo
+  (the package dependency is left alone).
+- example/protocol.ts deleted. Demo `loopback()` kept (ticket note).
+- AGENTS.md Demo section updated.
+
+## E2E result (all ok)
+both open, chat both ways, 3 MiB file a->b and 1 MiB b->a intact with
+sender and receiver progress, reload reconnects + chat, third page sees
+`full`, pair stays open and chats with the third page present.
+`npx tsc`, lint and `npm run build-example` (VITE_RELAY_URL set) pass.
+
+## Final gate
+npm run lint clean; npm test exit 0 (node 258, chromium 258, cross 7,
+relay 37, bundle, cjs). All checklist items done.
+
+---
+<!-- redeye:entry ticket=simple-example:5 attempt=2 outcome=done -->
+## 2026-12-02 14:10 -- simple-example/05 attempt 2 -- done
+
+Effort: high. Agent exit: 0. Subagents: 0. Cost: $0.70. Checked items: "Two pages in separate browser contexts on one room reach the open status and exchange chat messages", "A file sent in each direction arrives, shows progress, and opens as a download link", "Reloading one page reconnects it to the other", "A page in a third context shows the room-full status, and the two connected pages stay connected", "`example/protocol.ts` is gone, the example has no restart watcher and no `for(;;)` loop, and `npx tsc` and the example build pass", "AGENTS.md "Demo" no longer mentions the protocol module, and describes `join()` and the file module".
+
+### Agent notes
+# Ticket 05: demo join() -- attempt 2
+
+Attempt 1 finished every checklist item and committed it (7269ba0).
+Its gate failed only in `test:browser`, with `EADDRINUSE :::8123`:
+tapout binds the fixed port 8123, and another worktree
+(`rtcstream.simple-example-04-files-stream-mode`) was running its
+Chromium suite at the same time. The node suite had passed (258/258).
+This is an environment collision between parallel worktrees, not a
+defect in this ticket.
+
+Attempt 2: re-checked the committed demo against the ticket (recursive
+`join()`, `tryOnce()`, `onFail()` backoff, `relayFilter` drops pong,
+demo `loopback()` kept, `receiveFiles()` blob mode, `sendFile` with
+onProgress, protocol.ts gone). No code changes needed. Re-ran lint,
+tsc and the full `npm test` once port 8123 was free.
+
+For the orchestrator: running two worktrees' `npm test` at once makes
+`test:browser` fail on port 8123. Serialize browser suites across
+worktrees.
+
+## Final gate (attempt 2)
+`npm run lint` clean, `npx tsc` clean. First full `npm test` hit
+EADDRINUSE on 8123 again (a parallel worktree). After waiting for the
+port, `npm test` passed in full: exit 0 (bundle, cjs, node 258,
+chromium 258, cross 7, relay 37). No new commits: the work is in
+7269ba0. All checklist items done (verified e2e in attempt 1).
+
+---
+<!-- redeye:entry ticket=simple-example:4 attempt=1 outcome=done -->
+## 2026-12-02 14:11 -- simple-example/04 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $1.87. Checked items: "When the transfer fails (abort through `signal`, or the input ending mid-file), the file's stream errors and `error` is emitted", "The README documents stream mode and the head-of-line blocking, with an example that type-checks".
+
+### Agent notes
+# Notes: 04-files-stream-mode
+
+## Design
+- `receiveFiles({mode:'stream'})`: overloads on `mode` give
+  `TransformStream<Incoming, Incoming|FileStreamEvent>`; blob mode keeps
+  `FileEvent`. New types: `FileStreamStartEvent` (FileStartEvent +
+  `stream`), `FileStreamCompleteEvent` (no blob), `FileStreamEvent`.
+  `FileMode` = 'blob'|'stream'.
+- Internal `FileSink` per file: ReadableStream with a byte-length
+  strategy, highWaterMark 64 KiB (4 frames). Transform enqueues the
+  bytes, emits `progress`, then awaits `pull` when desiredSize <= 0.
+  That stalls the whole transform (head-of-line blocking, documented).
+- Cancelling a file's stream: remaining bytes dropped, progress and
+  `complete` still emitted, later messages flow. Documented + tested.
+- Input errors: headless Chromium does not call `Transformer.cancel`
+  (Node 26 does). So in stream mode only, receiveFiles returns
+  `{readable, writable}` where writable is a wrapper WritableStream whose
+  `abort()` errors every unfinished file stream. Not an `instanceof
+  TransformStream` in stream mode; blob mode returns the plain
+  TransformStream unchanged.
+- Small refactor: a short `end` now goes through `fail()` (same
+  observable behaviour) so it also errors the file stream.
+
+## Tests (test/files.ts)
+- stream mode bytes + close-then-complete; abort and input-ends error
+  the stream; input errors -> output and stream error; unread stream
+  holds back chat; cancel drops the file.
+- Each later test was proven by sabotaging the matching src line.
+- The head-of-line test needs a quiescence point for a negative claim:
+  it waits until the sender has made no progress for 300 ms (timer
+  reset on each onProgress), not a fixed sleep. Without backpressure it
+  fails (chat delivered, sender finished).
+- Item 1 implementation was written in one slice (incl. error paths);
+  items 2-3 tests passed on first run, then were checked red by
+  sabotage.
+
+## Result
+- All 5 checklist items done. `npm test` passed in full (node 279,
+  chromium 279, cross 7, relay 37, cjs, bundle). Lint clean. README
+  examples type-checked with the scratch recipe.
+
+---
