@@ -58,9 +58,19 @@
     "test:webkit": "esbuild ./test/index.ts --bundle | tapout -b webkit -t 60000 | node ./test/tap-strict.mjs",
     "test:cross": "node ./test/cross/run.mjs | node ./test/tap-strict.mjs"
   },
+  "peerDependencies": {
+    "node-datachannel": "^0.33.7"
+  },
+  "peerDependenciesMeta": {
+    "node-datachannel": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.5",
     "@preact/signals": "^2.11.4",
+    "@substrate-system/button": "^0.0.56",
+    "@substrate-system/input": "^0.0.33",
     "@substrate-system/redeye": "^0.1.9",
     "@substrate-system/stream": "^0.0.9",
     "@substrate-system/tapout": "^0.0.38",
@@ -97,12 +107,7 @@
       "default": "./test/rtc/browser.ts"
     }
   },
-  "peerDependencies": {
-    "node-datachannel": "^0.33.7"
-  },
-  "peerDependenciesMeta": {
-    "node-datachannel": {
-      "optional": true
-    }
+  "allowScripts": {
+    "esbuild": true
   }
 }

@@ -1,3 +1,6 @@
+@import '@substrate-system/button/css';
+@import '@substrate-system/input/css';
+
 .demo {
     max-width: 40rem;
     margin: 0 auto;
@@ -38,22 +41,26 @@
         display: flex;
         gap: 0.5rem;
 
-        & input {
+        & substrate-input {
             flex: 1;
-            font-size: 1rem;
+
+            & input {
+                font-size: 1rem;
+            }
+
+            /* match the disabled substrate-button */
+            &.disabled input {
+                opacity: 0.4;
+                cursor: not-allowed;
+            }
         }
 
-        & button {
-            font-size: 1rem;
+        & substrate-button button {
+            height: 100%;
         }
     }
 
     & .file {
-        display: block;
         margin-top: 1rem;
-
-        & input {
-            font-size: 1rem;
-        }
     }
 }

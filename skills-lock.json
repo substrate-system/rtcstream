@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "real-testing": {
+      "source": "nichoth/skills",
+      "commit": "4842174809f1b0657178c2c8654436b40d180a33",
+      "sourceType": "github",
+      "skillPath": "src/real-testing/SKILL.md",
+      "computedHash": "c1770f1256b6476bdaa64b841dc883ec2a6f979f9a9edf6c0acbcb160070e019"
+    }
+  }
+}

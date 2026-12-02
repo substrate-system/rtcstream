@@ -134,6 +134,9 @@ interface ConnectOptions {
     // Abort before open: reject and close the peer connection.
     // Abort after open: close the connection.
     signal?:AbortSignal;
+    // The most peer connections connect() may hold, across every call.
+    // Default 100.
+    maxPeerConnections?:number;
     // Stream tuning, passed to `fromDataChannel`. See below.
     highWaterMark?:number;
     bufferedAmountLowThreshold?:number;
@@ -169,6 +172,24 @@ How it connects:
 - **No `RTCPeerConnection`.** If neither the option nor the global
   exists, `connect()` rejects with an error that points to the `/node`
   entry.
+- **Connection limit.** Chromium refuses to create more than 500 peer
+  connections in one renderer, and a closed one still counts until it
+  is garbage collected. `connect()` keeps its own count the same way,
+  across every call in the page (or Node process). When the count
+  reaches `maxPeerConnections` (default 100), `connect()` rejects with
+  an `Error` named `PeerConnectionLimitError`, before it sends any
+  signaling. A loop that reconnects on every failure stops there with a
+  clear error, instead of at Chromium's limit.
+
+  ```js
+  try {
+      conn = await connect({ signaling, maxPeerConnections: 200 })
+  } catch (err) {
+      if (err.name === 'PeerConnectionLimitError') {
+          // too many connections that are not yet garbage collected
+      }
+  }
+  ```
 
 `connect()` sets `maxMessageSize` from `pc.sctp.maxMessageSize`, so a
 write that is too large rejects and the channel stays open.

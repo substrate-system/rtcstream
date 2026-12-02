@@ -57,6 +57,24 @@ export interface StreamOptions {
 
 const DEFAULT_HIGH_WATER_MARK = 1024 * 1024
 const DEFAULT_LOW_THRESHOLD = 256 * 1024
+const DEFAULT_MAX_PEER_CONNECTIONS = 100
+
+// Peer connections made by connect(), counted from creation until they
+// are garbage collected. Chromium counts closed ones the same way, and
+// refuses to make more than 500 in one renderer.
+let peerConnections = 0
+const collected = new FinalizationRegistry<null>(() => {
+    peerConnections--
+})
+
+function checkLimit (max:number):void {
+    if (peerConnections < max) return
+    const err = new Error(`There are ${peerConnections} peer connections ` +
+        `that are not yet garbage collected, and the limit is ${max}. ` +
+        'Raise it with the maxPeerConnections option.')
+    err.name = 'PeerConnectionLimitError'
+    throw err
+}
 
 /**
  * Wrap an existing `RTCDataChannel` as a readable and a writable stream.
@@ -420,6 +438,14 @@ export interface ConnectOptions
      * connection. Use `AbortSignal.timeout(ms)` for a timeout.
      */
     signal?:AbortSignal;
+    /**
+     * The most peer connections that `connect()` may hold in this page
+     * (or process), across every call. A peer connection counts from
+     * creation until it is garbage collected, as in Chromium, which
+     * refuses to make more than 500. At the limit, `connect()` rejects
+     * with a `PeerConnectionLimitError` before it signals. Default 100.
+     */
+    maxPeerConnections?:number;
 }
 
 /**
@@ -445,6 +471,8 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
     const { label = 'rtcstream', id = 0, ...channelOpts } = opts.channel ?? {}
     const signal = opts.signal
     signal?.throwIfAborted()
+    const max = opts.maxPeerConnections ?? DEFAULT_MAX_PEER_CONNECTIONS
+    checkLimit(max)
 
     const reader = opts.signaling.readable.getReader()
     const writer = opts.signaling.writable.getWriter()
@@ -483,7 +511,17 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
 
     // The peer connection is made only once roles are settled, so no
     // description or candidate is written before the tie-break ends.
-    const pc = new PC(opts.rtcConfig)
+    let pc:RTCPeerConnection
+    try {
+        // another connect() may have made one during the tie-break
+        checkLimit(max)
+        pc = new PC(opts.rtcConfig)
+    } catch (err) {
+        unlock()
+        throw err
+    }
+    peerConnections++
+    collected.register(pc, null)
 
     let makingOffer = false
     let ignoreOffer = false
