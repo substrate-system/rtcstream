@@ -45,14 +45,14 @@ Notes:
   state (ADR-008).
 - Room-full, size, rate and room-name limits are ticket 03.
 
-- [ ] Two Node peers (`connect` from `/node`, `fromWebSocket` on
+- [x] Two Node peers (`connect` from `/node`, `fromWebSocket` on
       Node's global `WebSocket`) join one room through the relay,
       reach open, and exchange a message
-- [ ] Two rooms are isolated: a message sent in one room never arrives
+- [x] Two rooms are isolated: a message sent in one room never arrives
       in the other
-- [ ] A sender does not receive its own message back
-- [ ] An upgrade request from a disallowed origin is refused
-- [ ] After a socket leaves a room, a new socket can join and exchange
+- [x] A sender does not receive its own message back
+- [x] An upgrade request from a disallowed origin is refused
+- [x] After a socket leaves a room, a new socket can join and exchange
       messages with the one that stayed
-- [ ] `npm test` runs the relay runner, and it fails when a check
+- [x] `npm test` runs the relay runner, and it fails when a check
       fails (strict TAP)

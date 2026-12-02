@@ -39,15 +39,15 @@ Notes:
   only changes its import to the new module.
 - Package is `0.0.0` and unpublished, so no major bump.
 
-- [ ] The existing `BroadcastChannel` adapter tests import
+- [x] The existing `BroadcastChannel` adapter tests import
       `fromBroadcastChannel` from the new subpath and pass in every
       suite (Node, Chromium)
-- [ ] `/signaling` has no `fromBroadcastChannel` export
-- [ ] `npm run test:bundle` fails if bundling `src/index.ts` or
+- [x] `/signaling` has no `fromBroadcastChannel` export
+- [x] `npm run test:bundle` fails if bundling `src/index.ts` or
       `src/signaling.ts` pulls in the `BroadcastChannel` module, and
       passes on this branch
-- [ ] `npm run test:cjs` loads
+- [x] `npm run test:cjs` loads
       `@substrate-system/rtcstream/broadcast-channel` without
       require(esm) and gets a `fromBroadcastChannel` function
-- [ ] README examples for the moved section type-check against `src`
+- [x] README examples for the moved section type-check against `src`
       (per the README rule in `AGENTS.md`)

@@ -41,14 +41,15 @@ npm i -S node-datachannel
 
 ## Example
 
-Two tabs on the same origin, signaling over a `BroadcastChannel`:
+Two peers, signaling over a WebSocket relay that forwards each message
+to the other socket in the room:
 
 ```js
 import { connect } from '@substrate-system/rtcstream'
-import { fromBroadcastChannel } from '@substrate-system/rtcstream/signaling'
+import { fromWebSocket } from '@substrate-system/rtcstream/signaling'
 
-const bc = new BroadcastChannel('my-room')
-const conn = await connect({ signaling: fromBroadcastChannel(bc) })
+const ws = new WebSocket('wss://relay.example.com/my-room')
+const conn = await connect({ signaling: fromWebSocket(ws) })
 
 // write
 const writer = conn.writable.getWriter()
@@ -61,7 +62,7 @@ for await (const msg of conn.readable) {
 }
 ```
 
-Run the same code in both tabs. Neither side needs to know which one
+Run the same code on both peers. Neither side needs to know which one
 started first.
 
 ## Modules
@@ -73,6 +74,7 @@ This exposes ESM and common JS via
 | --- | --- |
 | `@substrate-system/rtcstream` | `connect`, `fromDataChannel`, types |
 | `@substrate-system/rtcstream/signaling` | signaling adapters, `pair` |
+| `@substrate-system/rtcstream/broadcast-channel` | `fromBroadcastChannel`, for tests |
 | `@substrate-system/rtcstream/util` | `chunk` |
 | `@substrate-system/rtcstream/node` | `connect` for Node, `fromDataChannel` |
 
@@ -362,7 +364,6 @@ you wrap with `fromCallbacks` must meet them too.
 
 ```js
 import {
-    fromBroadcastChannel,
     fromWebSocket,
     fromMessagePort,
     fromCallbacks,
@@ -389,17 +390,6 @@ interface AdapterOptions<T = unknown> {
 
 `filter` runs after `decode`, so a shared transport can carry other
 traffic. A `decode` that throws errors the readable.
-
-#### `fromBroadcastChannel(bc, opts?)`
-
-Structured clone, so `encode` and `decode` default to identity. Every
-other `BroadcastChannel` with the same name gets what this one posts,
-so use one name per pair of peers.
-
-```js
-const bc = new BroadcastChannel('room-1')
-const conn = await connect({ signaling: fromBroadcastChannel(bc) })
-```
 
 #### `fromWebSocket(ws, opts?)`
 
@@ -472,6 +462,33 @@ const [left, right] = await Promise.all([
     connect({ signaling: a }),
     connect({ signaling: b })
 ])
+```
+
+### `/broadcast-channel`
+
+```js
+import {
+    fromBroadcastChannel
+} from '@substrate-system/rtcstream/broadcast-channel'
+```
+
+**For tests and local experiments.** A `BroadcastChannel` only reaches
+pages on the same origin that share browser storage: the same browser
+and the same profile. It does not reach another profile, an incognito
+window next to a normal one, another browser, or another machine. Use a
+server-backed adapter such as `fromWebSocket` in production. The main
+entry and `/signaling` never import this module.
+
+#### `fromBroadcastChannel(bc, opts?)`
+
+Takes the same options as the other adapters. Structured clone, so
+`encode` and `decode` default to identity. Every other
+`BroadcastChannel` with the same name gets what this one posts, so use
+one name per pair of peers.
+
+```js
+const bc = new BroadcastChannel('room-1')
+const conn = await connect({ signaling: fromBroadcastChannel(bc) })
 ```
 
 ## Utility

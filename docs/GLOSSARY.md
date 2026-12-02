@@ -25,9 +25,12 @@ term. Mechanics live in the [ADRs](adr/INDEX.md) and the
   that carries traffic for exactly one remote peer. The caller owns it.
 - **Signal message** -- A plain, JSON-serializable object discriminated
   on `type`: `hello`, `description`, or `candidate`.
-- **Signaling adapter** -- A `/signaling` function that turns a
-  transport (BroadcastChannel, WebSocket, MessagePort, callbacks) into a
-  signaling pair. `pair()` is the in-memory adapter.
+- **Signaling adapter** -- A function that turns a transport
+  (WebSocket, MessagePort, callbacks) into a signaling pair. They live
+  in `/signaling`, and `pair()` is the in-memory adapter. The
+  BroadcastChannel adapter lives in its own subpath,
+  `/broadcast-channel`, because it only reaches pages that share browser
+  storage, so it is meant for tests.
 - **Perfect negotiation** -- The W3C/MDN negotiation pattern that
   `connect()` uses. One peer is polite and one is impolite, so offer
   collisions resolve without coordination.

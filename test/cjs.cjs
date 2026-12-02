@@ -22,6 +22,17 @@ check('the /node CJS entry shares the main CJS entry', () => {
     return node.fromDataChannel === main.fromDataChannel
 })
 
+check('the /broadcast-channel CJS entry loads without require(esm)', () => {
+    const bc = require('@substrate-system/rtcstream/broadcast-channel')
+    return typeof bc.fromBroadcastChannel === 'function'
+})
+
+check('the /signaling CJS entry has no fromBroadcastChannel', () => {
+    const signaling = require('@substrate-system/rtcstream/signaling')
+    return typeof signaling.fromCallbacks === 'function' &&
+        !('fromBroadcastChannel' in signaling)
+})
+
 console.log('TAP version 13')
 results.forEach(([ok, name, err], i) => {
     console.log(`${ok ? 'ok' : 'not ok'} ${i + 1} ${name}`)

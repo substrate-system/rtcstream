@@ -32,10 +32,20 @@ The caller owns the transport. `connect()` holds reader and writer locks
 on the signaling streams for the connection's lifetime. On close it
 releases the locks, but it never closes or cancels the streams.
 
-The `/signaling` subpath ships the adapters `fromBroadcastChannel`,
-`fromWebSocket`, `fromMessagePort`, `fromCallbacks`, and `pair()` (two
-linked in-memory pairs). They share the options `encode`, `decode`, and
-`filter`.
+The `/signaling` subpath ships the adapters `fromWebSocket`,
+`fromMessagePort`, `fromCallbacks`, and `pair()` (two linked in-memory
+pairs). `fromBroadcastChannel` lives in its own subpath,
+`/broadcast-channel` (see the note below). They share the options
+`encode`, `decode`, and `filter`.
+
+**Note (2026-12-02):** `fromBroadcastChannel` moved from `/signaling`
+to `/broadcast-channel`. A `BroadcastChannel` only reaches same-origin
+pages that share browser storage (one browser, one profile), so it
+cannot connect two profiles, two browsers, or two machines. It is useful
+for tests and local experiments, and should not sit in the same import
+as the adapters a production app uses. No other module imports it, so
+the main entry and `/signaling` never bundle it. Its signature, options
+and behavior did not change.
 
 ## Consequences
 
