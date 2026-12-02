@@ -120,6 +120,83 @@ test('files: app messages pass through unchanged and in order', async t => {
     t.equal(app[4], 'after', 'a string after the file')
 })
 
+test('files: a declared size over maxFileSize gives error', async t => {
+    const { writer, out } = link({ maxFileSize: FRAME })
+    await sendFile(writer, new Blob([randomBytes(prng(7), FRAME * 2)]), {
+        name: 'big'
+    })
+    await writer.write('after')
+    await writer.close()
+    const items = await out
+    const events = items.filter(isEvent)
+
+    t.ok(events.some(e => e.type === 'error'), 'should emit error')
+    t.ok(!events.some(e => e.type === 'complete'), 'should not complete')
+    t.deepEqual(items.filter(i => !isEvent(i)), ['after'],
+        'its frames should not pass through')
+})
+
+test('files: bytes over the declared size give error', async t => {
+    const { writer, out } = link()
+    await sendFile(writer, new ShortBlob(randomBytes(prng(8), FRAME * 3),
+        FRAME), { name: 'liar' })
+    await writer.write('after')
+    await writer.close()
+    const items = await out
+    const events = items.filter(isEvent)
+
+    t.ok(events.some(e => e.type === 'error'), 'should emit error')
+    t.ok(!events.some(e => e.type === 'complete'), 'should not complete')
+    t.deepEqual(items.filter(i => !isEvent(i)), ['after'],
+        'the extra frames should not pass through')
+    t.ok(events.every(e => e.type !== 'progress' || e.received <= FRAME),
+        'progress should never pass the declared size')
+})
+
+test('files: aborting through signal stops the transfer', async t => {
+    const { writer, out } = link()
+    const ac = new AbortController()
+    const reason = new Error('stop')
+    let rejected:unknown = null
+    await sendFile(writer, new Blob([randomBytes(prng(10), FRAME * 6)]), {
+        name: 'cancelled',
+        signal: ac.signal,
+        onProgress: n => { if (n > FRAME) ac.abort(reason) }
+    }).catch(err => { rejected = err })
+    await writer.write('after')
+    await writer.close()
+    const items = await out
+    const events = items.filter(isEvent)
+
+    t.equal(rejected, reason, "should reject with the signal's reason")
+    t.ok(events.some(e => e.type === 'error'), 'receiver emits error')
+    t.ok(!events.some(e => e.type === 'complete'), 'should not complete')
+    t.deepEqual(items.filter(i => !isEvent(i)), ['after'],
+        'only the app message passes through')
+    t.ok(items.findIndex(i => isEvent(i) && i.type === 'error') <
+        items.indexOf('after'), 'the error comes before the next message')
+})
+
+test('files: an input that ends mid-file gives error', async t => {
+    const ts = new TransformStream<Incoming, Incoming>()
+    const writer = ts.writable.getWriter()
+    const out = collect(ts.readable.pipeThrough(receiveFiles()))
+
+    // Cut the connection after the first frame: everything written so
+    // far is delivered, then the input ends.
+    const sending = sendFile(writer, new Blob([randomBytes(prng(11),
+        FRAME * 4)]), {
+        name: 'cut',
+        onProgress: () => { writer.close().catch(() => {}) }
+    }).catch(() => {})
+    await sending
+    const events = (await out).filter(isEvent)
+
+    t.ok(events.some(e => e.type === 'file'), 'the file started')
+    t.ok(events.some(e => e.type === 'error'), 'should emit error')
+    t.ok(!events.some(e => e.type === 'complete'), 'should not complete')
+})
+
 /**
  * An in-memory connection: what is written to `writer` comes out of
  * `receiveFiles()`. `out` resolves with everything that came out, once
@@ -147,6 +224,28 @@ async function collect<T> (rs:ReadableStream<T>):Promise<T[]> {
 
 function isEvent (item:Incoming|FileEvent):item is FileEvent {
     return typeof item !== 'string' && !(item instanceof Uint8Array)
+}
+
+/**
+ * A `Blob` that reports a smaller `size` than its bytes, while
+ * `slice()` still returns its real bytes. It stands in for a sender
+ * that declares one size and sends more.
+ */
+class ShortBlob extends Blob {
+    #size:number
+
+    constructor (bytes:Uint8Array<ArrayBuffer>, size:number) {
+        super([bytes])
+        this.#size = size
+    }
+
+    get size ():number {
+        return this.#size
+    }
+
+    slice (start?:number, end?:number):Blob {
+        return new Blob([super.slice(start, end)])
+    }
 }
 
 function increasing (ns:number[]):boolean {

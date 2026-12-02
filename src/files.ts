@@ -272,7 +272,7 @@ export function receiveFiles (
             if (!file) return  // a failed or unknown file
             const bytes = msg.slice(HEADER_SIZE)
             file.received += bytes.byteLength
-            if (file.received > file.size || file.received > max) {
+            if (file.received > file.size) {
                 return fail(id, 'file is larger than its declared size',
                     controller)
             }
