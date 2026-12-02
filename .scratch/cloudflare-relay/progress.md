@@ -1,6 +1,6 @@
 # Progress: cloudflare-relay
 
-Started: 2026-12-02T18:11:50.298Z
+Started: 2026-12-02T19:20:14.265Z
 
 - [x] 01-broadcast-channel-subpath.md
   branch: rtcstream--cloudflare-relay-01-broadcast-channel-subpath
@@ -15,7 +15,5 @@ Started: 2026-12-02T18:11:50.298Z
   exit: 0
   completed: 2026-12-02T18:33:55.295Z
 - [ ] 04-ice-server-endpoint.md
-  branch: rtcstream--cloudflare-relay-04-ice-server-endpoint
-  exit: 0
 - [ ] 05-demo-over-relay.md
 - [ ] 06-deploy-and-verify.md
