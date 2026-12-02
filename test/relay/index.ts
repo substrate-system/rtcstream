@@ -119,6 +119,24 @@ test('a message in one room never reaches another room', async t => {
     for (const ws of [a1, a2, b1, b2]) ws.close()
 })
 
+test('a sender does not get its own message back', async t => {
+    const name = room('echo')
+    const a = await open(socket(name))
+    const b = await open(socket(name))
+    const inA = inbox(a)
+    const inB = inbox(b)
+
+    a.send('from a')
+    t.equal(await inB.next(), 'from a', 'b gets it')
+    // The room handles a's message before b's reply, so an echo of
+    // a's message would reach a first.
+    b.send('from b')
+    t.equal(await inA.next(), 'from b', 'a reads only the reply')
+
+    a.close()
+    b.close()
+})
+
 test('all done', () => {
     finish()
 })
