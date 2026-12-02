@@ -69,8 +69,8 @@ test('connect() over two BroadcastChannels with one name', async t => {
     const bcA = new BroadcastChannel(name)
     const bcB = new BroadcastChannel(name)
     const [a, b] = await Promise.all([
-        connect({ signaling: loopback(fromBroadcastChannel(bcA)) }),
-        connect({ signaling: loopback(fromBroadcastChannel(bcB)) })
+        connect({ signaling: fromBroadcastChannel(bcA) }),
+        connect({ signaling: fromBroadcastChannel(bcB) })
     ])
     t.ok(await roundTrip(a, b), 'data round-trips both ways')
     await closeBoth(a, b)
@@ -164,13 +164,13 @@ test('late join over BroadcastChannel', async t => {
         })
     })
     const bcA = new BroadcastChannel(name)
-    const pa = connect({ signaling: loopback(fromBroadcastChannel(bcA)) })
+    const pa = connect({ signaling: fromBroadcastChannel(bcA) })
     await helloPosted
     spy.close()
 
     // B joins only after A has posted its hello, which B never sees
     const bcB = new BroadcastChannel(name)
-    const pb = connect({ signaling: loopback(fromBroadcastChannel(bcB)) })
+    const pb = connect({ signaling: fromBroadcastChannel(bcB) })
     const [a, b] = await Promise.all([pa, pb])
     t.ok(await roundTrip(a, b), 'data round-trips both ways')
     await closeBoth(a, b)
