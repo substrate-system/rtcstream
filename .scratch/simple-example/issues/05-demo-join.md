@@ -11,7 +11,7 @@ reloaded tab reconnecting, and a third tab seeing a full room.
 `receive`/`onFrame`, `sendChat`, `sendFile`/`writeFile`), delete
 `example/protocol.ts`, `AGENTS.md` ("Demo (`example/`)")
 
-**Status:** ready-for-agent
+**Status:** done
 
 Notes:
 

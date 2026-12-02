@@ -9,7 +9,7 @@ file never has to fit in memory.
 **Touches:** `src/files.ts` (`receiveFiles`, its option and event
 types), `test/files.ts`, `README.md` (`rtcstream/files` section)
 
-**Status:** ready-for-agent
+**Status:** done
 
 Notes:
 
@@ -25,13 +25,13 @@ Notes:
   README.
 - Blob mode stays the default, and its behaviour does not change.
 
-- [ ] In stream mode, a multi-frame file's stream yields the sent bytes
+- [x] In stream mode, a multi-frame file's stream yields the sent bytes
       byte-for-byte and then closes, and `complete` follows
 - [x] When the transfer fails (abort through `signal`, or the input
       ending mid-file), the file's stream errors and `error` is emitted
-- [ ] When the input errors mid-file, the output errors and the file's
+- [x] When the input errors mid-file, the output errors and the file's
       stream errors
-- [ ] Until the app reads the file's stream, a chat string sent after
+- [x] Until the app reads the file's stream, a chat string sent after
       the file's bytes is not delivered; once the stream is read, it
       is
 - [x] The README documents stream mode and the head-of-line blocking,
