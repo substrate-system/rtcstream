@@ -16,7 +16,7 @@ private, used only by `fromMessagePort`), `test/adapters.ts`,
 ("Signaling adapter"), `docs/adr/ADR-005-signaling-as-stream-pair.md`,
 `docs/adr/INDEX.md` (only if the note becomes a new ADR)
 
-**Status:** ready-for-agent
+**Status:** done
 
 Notes:
 

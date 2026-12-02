@@ -18,7 +18,7 @@ config, its own tsconfig), new relay test runner and test file under
 `npm test` does not already cover it), `AGENTS.md` (a short section on
 the relay runner)
 
-**Status:** ready-for-agent
+**Status:** done
 
 Notes:
 
