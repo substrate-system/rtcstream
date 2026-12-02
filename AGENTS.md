@@ -258,18 +258,23 @@ shares one copy of `index`. `npm run test:cjs` checks this against
 - Vite serves `example/` (root) and builds into `public/`. The demo
   imports the library from `../src/*.js`, not from `dist`.
   `build-example` uses `--base="/rtcstream/"` for GitHub Pages.
-- The demo's wire format lives in `example/protocol.ts`: JSON strings
-  for control messages, and binary frames with a 4-byte big-endian
-  file id before the chunk bytes.
+- Chat messages are plain strings. Files go through the library's
+  `/files` module: `sendFile` on the shared writer, and one pass over
+  `conn.readable.pipeThrough(receiveFiles())` (blob mode) that adds
+  chat entries and updates file entries from file events.
 - The demo signals through the relay (`relay/`). Its base URL is
   `VITE_RELAY_URL` (default `http://localhost:8787`). `npm start`
   (`scripts/start.mjs`) runs `wrangler dev` and Vite (port 8888)
   together; the relay's `ALLOWED_ORIGINS` must list the Vite origin,
-  or every socket is refused with a 403. Each attempt in `run()` gets
-  its own socket and pings the relay; the `pong` is dropped in the
-  signaling `filter` and marks the socket as admitted (a refused
-  socket fires `open` too). A socket that closes before open aborts
-  the attempt, and its close code picks the status.
+  or every socket is refused with a 403. The recursive `join()` makes
+  one attempt per call and schedules the next with `setTimeout`. Each
+  attempt gets its own socket and pings the relay; the `pong` is
+  dropped in the signaling `filter` and marks the socket as admitted
+  (a refused socket fires `open` too). A socket that closes before
+  open aborts the attempt, and its close code picks the status. A
+  reloaded peer makes `connect()` reject with `PeerRestartError`; after
+  that or a closed connection, the next attempt waits a random delay
+  of up to 1 s, so pages do not restart each other in step.
 - `vite.config.js` refuses a non-`development` build without
   `VITE_RELAY_URL`, so `npm run build-example` needs it set (any URL
   works for a local check).

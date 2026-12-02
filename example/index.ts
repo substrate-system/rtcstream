@@ -2,18 +2,25 @@ import { render, type FunctionComponent } from 'preact'
 import { useRef } from 'preact/hooks'
 import { html } from 'htm/preact'
 import { signal, batch, type Signal } from '@preact/signals'
-import { S } from '@substrate-system/stream'
 import { SubstrateInput } from '@substrate-system/input'
 import { SubstrateButton } from '@substrate-system/button'
-import { connect, type Connection, type Outgoing } from '../src/index.js'
+import {
+    connect,
+    type Connection,
+    type Incoming,
+    type Outgoing
+} from '../src/index.js'
 import {
     type SignalMessage,
     type Signaling,
     fromWebSocket
 } from '../src/signaling.js'
-import { chunk } from '../src/util.js'
+import {
+    type FileEvent,
+    sendFile as send,
+    receiveFiles
+} from '../src/files.js'
 import { CLOSE } from '../relay/src/close-codes.js'
-import { type Frame, CHUNK_SIZE, decode, frame } from './protocol.js'
 import {
     type Entry,
     type Status,
@@ -22,27 +29,17 @@ import {
 } from './components.js'
 import './style.css'
 
-interface Incoming {
-    key:number;
-    name:string;
-    mime:string;
-    parts:BlobPart[];
-    done:number;
-}
-
 // room = URI fragment (after the `#`)
 const room = decodeURIComponent(location.hash.slice(1)) || 'default'
 const status = signal<Status>('waiting')
 const errorText = signal<string|null>(null)
 const entries = signal<Entry[]>([])
 
-let conn:Connection|null = null
 // aborts the current connection attempt, or the open connection
 let attempt:AbortController|null = null
 let leaving = false
 let writer:WritableStreamDefaultWriter<Outgoing>|null = null
 let nextKey = 0
-let nextFileId = 0
 
 const RETRY_MS = 2000
 // The relay's base URL. Local dev talks to `wrangler dev` (`npm start`).
@@ -52,7 +49,7 @@ const RELAY_URL = (import.meta.env.VITE_RELAY_URL as string|undefined ||
 // silent for too long can lose its slot in the room.
 const PING = JSON.stringify({ type: 'ping' })
 const PING_MS = 20_000
-// the most time to wait before rejoining after a restart
+// the most time to wait before rejoining after a restart or a close
 const RESTART_MS = 1000
 
 window.addEventListener('hashchange', () => location.reload())
@@ -66,7 +63,7 @@ window.addEventListener('pageshow', ev => {
 })
 
 // An HMR update runs this module again in the same page. Stop this
-// copy's loop first, or the page joins the room twice.
+// copy's `join()` first, or the page joins the room twice.
 import.meta.hot?.dispose(() => {
     leaving = true
     attempt?.abort()
@@ -175,7 +172,7 @@ render(html`<${Example}
     sendChat=${sendChat}
     sendFile=${sendFile}
 />`, document.getElementById('root')!)
-run()
+join()
 
 function add (entry:Omit<Entry, 'key'>):number {
     const key = nextKey++
@@ -194,112 +191,123 @@ function updateFile (key:number, patch:Partial<FileState>) {
 }
 
 /**
- * Connect, read until the peer leaves, then wait for the next peer.
- * Each attempt gets its ICE servers from the relay and its own
- * WebSocket to the room, so no stale signaling from an old connection
- * is read by the new one. A failure before open is shown, then the
- * next attempt starts.
+ * Join the room: one `connect()` over a new relay socket. When the
+ * attempt ends (the connection opened and closed, `connect()`
+ * rejected, or the attempt was aborted), join again after a delay,
+ * unless the page is leaving. A connection is single-use, so a new
+ * peer means a new `connect()`.
  */
-async function run () {
-    for (;;) {
-        // the page is going away, so do not invite another page
-        if (leaving) return
-        const current = attempt = new AbortController()
-        let ws:WebSocket|null = null
-        let ping:ReturnType<typeof setInterval>|undefined
-        let opened = false
-        // how the relay socket closed, if it closed before open
-        const relay:{ closed:CloseEvent|null } = { closed: null }
-
-        try {
-            const iceServers = await getIceServers(current.signal)
-            const socket = ws = new WebSocket(roomUrl(room))
-            socket.addEventListener('open', () => socket.send(PING))
-            socket.addEventListener('close', ev => {
-                if (opened) return
-                relay.closed = ev
-                current.abort()
-            })
-            ping = setInterval(() => {
-                if (socket.readyState === WebSocket.OPEN) socket.send(PING)
-            }, PING_MS)
-
-            conn = await connect({
-                signaling: loopback(fromWebSocket(socket, {
-                    filter: relayFilter({
-                        // the relay admitted this socket to the room
-                        onPong () {
-                            if (status.value === 'open') return
-                            batch(() => {
-                                status.value = 'waiting'
-                                errorText.value = null
-                            })
-                        },
-                        // After open, a reloaded peer has its own new
-                        // connection, so a new hello is not ours.
-                        onRestart () {
-                            if (!opened) current.abort()
-                        }
-                    })
-                })),
-                rtcConfig: { iceServers },
-                signal: current.signal
-            })
-            opened = true
-            writer = conn.writable.getWriter()
-            batch(() => {
-                status.value = 'open'
-                errorText.value = null
-            })
-
-            await Promise.allSettled([receive(conn), conn.closed])
-        } catch (err) {
-            const closed = relay.closed
-            if (closed?.code === CLOSE.BAD_ROOM) {
-                batch(() => {
-                    status.value = 'error'
-                    errorText.value = 'A room name is 1 to 64 letters, ' +
-                        'digits, "-" or "_". Change the URL hash.'
-                })
-                return
-            }
-            if (closed?.code === CLOSE.ROOM_FULL) {
-                // retry, because one of the two may be a reloaded page
-                // whose old socket has not left the room yet
-                status.value = 'full'
-                await sleep(RETRY_MS)
-            } else if (closed || !current.signal.aborted) {
-                batch(() => {
-                    status.value = 'error'
-                    errorText.value = closed ?
-                        'Lost the connection to the relay (code ' +
-                            closed.code + ')' :
-                        String(err)
-                })
-                await sleep(RETRY_MS)
-            } else if (!leaving) {
-                // A restart sends a hello with a new nonce, which looks
-                // like a restart to the other page if it is still
-                // connecting. Wait a random moment, so two pages do not
-                // restart each other in step.
-                await sleep(Math.random() * RESTART_MS)
-            }
-        } finally {
-            clearInterval(ping)
-            ws?.close()
-            conn = null
-            writer = null
-        }
-
+function join ():void {
+    if (leaving) return
+    const current = attempt = new AbortController()
+    tryOnce(current).then(delay => {
         // The next attempt shows `waiting` once the relay admits it.
         if (status.value === 'open') status.value = 'waiting'
+        if (delay !== null && !leaving) setTimeout(join, delay)
+    })
+}
+
+/**
+ * One attempt: get the ICE servers, open a socket to the room, connect
+ * and use the connection until it ends. Returns how long to wait
+ * before the next attempt, or `null` to stop.
+ */
+async function tryOnce (current:AbortController):Promise<number|null> {
+    let ws:WebSocket|null = null
+    let ping:ReturnType<typeof setInterval>|undefined
+    let opened = false
+    // how the relay socket closed, if it closed before open
+    const relay:{ closed:CloseEvent|null } = { closed: null }
+
+    try {
+        const iceServers = await getIceServers(current.signal)
+        const socket = ws = new WebSocket(roomUrl(room))
+        socket.addEventListener('open', () => socket.send(PING))
+        socket.addEventListener('close', ev => {
+            if (opened) return
+            relay.closed = ev
+            current.abort()
+        })
+        ping = setInterval(() => {
+            if (socket.readyState === WebSocket.OPEN) socket.send(PING)
+        }, PING_MS)
+
+        const c = await connect({
+            signaling: loopback(fromWebSocket(socket, {
+                filter: relayFilter
+            })),
+            rtcConfig: { iceServers },
+            signal: current.signal
+        })
+        opened = true
+        await use(c)
+        // the peer left; wait a random moment, as after a restart
+        return RESTART_MS * Math.random()
+    } catch (err) {
+        return onFail(err, relay.closed, current.signal)
+    } finally {
+        clearInterval(ping)
+        ws?.close()
     }
 }
 
-function sleep (ms:number):Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms))
+/**
+ * Use an open connection until it ends.
+ */
+async function use (c:Connection):Promise<void> {
+    writer = c.writable.getWriter()
+    batch(() => {
+        status.value = 'open'
+        errorText.value = null
+    })
+    try {
+        await Promise.allSettled([receive(c), c.closed])
+    } finally {
+        writer = null
+    }
 }
 
+/**
+ * Show why an attempt failed, and return how long to wait before the
+ * next one, or `null` to stop.
+ */
+function onFail (
+    err:unknown,
+    closed:CloseEvent|null,
+    signal:AbortSignal
+):number|null {
+    if (closed?.code === CLOSE.BAD_ROOM) {
+        batch(() => {
+            status.value = 'error'
+            errorText.value = 'A room name is 1 to 64 letters, ' +
+                'digits, "-" or "_". Change the URL hash.'
+        })
+        return null
+    }
+    if (closed?.code === CLOSE.ROOM_FULL) {
+        // retry, because one of the two may be a reloaded page whose
+        // old socket has not left the room yet
+        status.value = 'full'
+        return RETRY_MS
+    }
+    if ((err as Error)?.name === 'PeerRestartError') {
+        // Wait a random moment, so pages do not restart each other
+        // in step.
+        return RESTART_MS * Math.random()
+    }
+    if (closed || !signal.aborted) {
+        batch(() => {
+            status.value = 'error'
+            errorText.value = closed ?
+                'Lost the connection to the relay (code ' +
+                    closed.code + ')' :
+                String(err)
+        })
+        return RETRY_MS
+    }
+    // aborted: the page is leaving
+    return null
+}
 // The last ICE server list and when it stops being reused. Each fetch
 // makes the relay ask Cloudflare for a new TURN credential, so retries
 // (a full room, a lost relay) reuse the list instead. The relay's TURN
@@ -342,30 +350,19 @@ function roomUrl (name:string):string {
 
 /**
  * A signaling `filter` for the relay socket. It drops the relay's
- * keepalive `pong` (calling `onPong`), keeps every signal message, and
- * calls `onRestart` when the other page starts over. A reloaded page
- * sends a `hello` with a new nonce, which `connect()` ignores once
- * roles are settled, so without this the attempt would wait for the
- * old page forever.
+ * keepalive `pong`, which means the relay admitted this socket to the
+ * room, and keeps every signal message.
  */
-function relayFilter ({ onPong, onRestart }:{
-    onPong:() => void;
-    onRestart:() => void;
-}):(msg:unknown) => boolean {
-    let peer:number|null = null
-    return msg => {
-        const m = msg as SignalMessage|{ type:'pong' }
-        if (m.type === 'pong') {
-            onPong()
-            return false
-        }
-        if (m.type !== 'hello') return true
-        if (peer !== null && m.nonce !== peer) onRestart()
-        peer = m.nonce
-        return true
+function relayFilter (msg:unknown):boolean {
+    if ((msg as { type?:string }).type !== 'pong') return true
+    if (status.value !== 'open') {
+        batch(() => {
+            status.value = 'waiting'
+            errorText.value = null
+        })
     }
+    return false
 }
-
 /**
  * Deliver each mDNS `.local` host candidate the peer sends, and also a
  * `127.0.0.1` copy. Chrome hides local addresses behind `.local` names,
@@ -396,61 +393,52 @@ function loopback (s:Signaling):Signaling {
 }
 
 /**
- * Decode incoming messages and reassemble file chunks.
+ * Read the connection until it ends: chat strings become entries, and
+ * file events update file entries.
  */
-function receive (c:Connection):Promise<Map<number, Incoming>> {
-    return S(c.readable)
-        .map(decode)
-        .filter(f => f !== null)
-        .reduce((files, f) => onFrame(files, f!), new Map<number, Incoming>())
-}
+function receive (c:Connection):Promise<void> {
+    // transfer id -> entry key
+    const keys = new Map<number, number>()
+    const sink = new WritableStream<Incoming|FileEvent>({
+        write (msg) {
+            if (typeof msg === 'string') {
+                add({ from: 'peer', text: msg })
+                return
+            }
+            if (msg instanceof Uint8Array) return
+            switch (msg.type) {
+                case 'file':
+                    keys.set(msg.id, add({
+                        from: 'peer',
+                        file: { name: msg.name, size: msg.size, done: 0 }
+                    }))
+                    break
+                case 'progress':
+                    update(msg.id, { done: msg.received })
+                    break
+                case 'complete':
+                    update(msg.id, { url: URL.createObjectURL(msg.blob) })
+                    keys.delete(msg.id)
+                    break
+                case 'error':
+                    update(msg.id, { failed: true })
+                    keys.delete(msg.id)
+                    break
+            }
+        }
+    })
+    return c.readable.pipeThrough(receiveFiles()).pipeTo(sink)
 
-function onFrame (
-    files:Map<number, Incoming>,
-    f:Frame
-):Map<number, Incoming> {
-    switch (f.type) {
-        case 'chat':
-            add({ from: 'peer', text: f.text })
-            break
-        case 'file': {
-            const key = add({
-                from: 'peer',
-                file: { name: f.name, size: f.size, done: 0 }
-            })
-            files.set(f.id, {
-                key,
-                name: f.name,
-                mime: f.mime,
-                parts: [],
-                done: 0
-            })
-            break
-        }
-        case 'chunk': {
-            const file = files.get(f.id)
-            if (!file) break
-            file.parts.push(f.bytes as Uint8Array<ArrayBuffer>)
-            file.done += f.bytes.byteLength
-            updateFile(file.key, { done: file.done })
-            break
-        }
-        case 'file-end': {
-            const file = files.get(f.id)
-            if (!file) break
-            files.delete(f.id)
-            const blob = new Blob(file.parts, { type: file.mime })
-            updateFile(file.key, { url: URL.createObjectURL(blob) })
-            break
-        }
+    function update (id:number, patch:Partial<FileState>) {
+        const key = keys.get(id)
+        if (key !== undefined) updateFile(key, patch)
     }
-    return files
 }
 
 async function sendChat (text:string) {
     if (!writer) return
     try {
-        await writer.write(JSON.stringify({ type: 'chat', text }))
+        await writer.write(text)
         add({ from: 'me', text })
     } catch {
         // the peer left
@@ -459,9 +447,8 @@ async function sendChat (text:string) {
 }
 
 /**
- * file.stream() -> chunk(...) -> framed binary messages -> writable.
- * Writes go through the shared writer, so chat keeps working while a
- * file is sending.
+ * Send a file through the shared writer, so chat keeps working while
+ * the file is sending.
  */
 async function sendFile (file:File) {
     const w = writer
@@ -471,49 +458,11 @@ async function sendFile (file:File) {
         file: { name: file.name, size: file.size, done: 0 }
     })
     try {
-        await writeFile(w, file, key)
+        await send(w, file, {
+            onProgress: done => updateFile(key, { done })
+        })
     } catch {
         // the peer left
         updateFile(key, { failed: true })
     }
-}
-
-async function writeFile (
-    w:WritableStreamDefaultWriter<Outgoing>,
-    file:File,
-    key:number
-) {
-    const id = nextFileId++
-    await w.write(JSON.stringify({
-        type: 'file',
-        id,
-        name: file.name,
-        size: file.size,
-        mime: file.type
-    }))
-
-    const frames = file.stream()
-        .pipeThrough(chunk(CHUNK_SIZE))
-        .pipeThrough(new TransformStream<unknown, Uint8Array>({
-            transform (piece, controller) {
-                controller.enqueue(frame(id, piece as Uint8Array))
-            }
-        }))
-
-    let done = 0
-    const reader = frames.getReader()
-    try {
-        for (;;) {
-            const { done: end, value } = await reader.read()
-            if (end) break
-            await w.write(value)
-            done += value.byteLength - 4
-            updateFile(key, { done })
-        }
-    } catch (err) {
-        reader.cancel(err).catch(() => {})
-        throw err
-    }
-
-    await w.write(JSON.stringify({ type: 'file-end', id }))
 }
