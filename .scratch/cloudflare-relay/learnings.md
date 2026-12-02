@@ -415,3 +415,50 @@ Effort: medium. Agent exit: 0. Subagents: 0. Cost: $0.51. Checked items: "With n
   the `wrangler secret put` commands.
 
 ---
+<!-- redeye:entry ticket=cloudflare-relay:5 attempt=1 outcome=done -->
+## 2026-12-02 11:36 -- cloudflare-relay/05 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $1.57. Checked items: "Two pages in separate Playwright browser contexts on the same room both reach the open status and exchange a chat message", "A page in a third context on that room shows the room-full status", "Reloading one of the two pages reconnects it to the other", "With the relay stopped, the page shows an error and keeps retrying; once the relay is back, the pages connect", "`npm start` brings up the relay and Vite, and exiting it stops both", "The example contains no reference to `BroadcastChannel` or `fromBroadcastChannel`".
+
+### Agent notes
+# Notes: 05-demo-over-relay
+
+## Test-first decision
+- The spec (Testing Decisions, seam 3) and AGENTS.md say no automated
+  tests cover the demo. Every checklist item is a manual Playwright
+  check against a local relay + Vite, so no test-first cycle; recorded
+  here as the TDD skip.
+
+## Implemented (commits c5aef91, docs, gitignore)
+- example/index.ts: run() fetches /ice-servers, opens a WebSocket per
+  attempt to RELAY_URL/<room>, connect() with fromWebSocket, the ICE
+  servers and the attempt signal. Pings every 20 s (relay keepalive);
+  relayFilter drops the pong, sets status `waiting` on it (admitted),
+  and keeps the restart watcher. Socket close before open aborts the
+  attempt: 4000 -> `full` + retry after RETRY_MS, 4003 -> error, stop
+  (retrying cannot help), other codes -> error + retry. Unreachable
+  relay -> "Cannot reach the relay at ..." + retry.
+- example/components.ts: Status gains `full`; new copy.
+- scripts/start.mjs + `npm start`: wrangler dev (8787) + vite (8888),
+  stops both on SIGINT/SIGTERM or when either exits.
+- relay/wrangler.jsonc: ALLOWED_ORIGINS gained localhost/127.0.0.1:8888
+  (the demo's Vite port; only 5173 was listed, so every socket from
+  the dev server would have got a 403).
+- gh-pages.yml: VITE_RELAY_URL from `vars.RELAY_URL`.
+- README Demo/Develop, GLOSSARY Room, AGENTS.md Demo.
+
+## Manual checks (Playwright, separate contexts; scripts in .redeye/)
+- check.mjs: open+chat both ways, third context `full`, reload of one
+  page reconnects and chats. All ok.
+- down.mjs: Vite only -> error shown, ICE fetch retried; wrangler dev
+  started -> both pages open. ok.
+- npm start: both ports up; SIGINT -> no wrangler/vite/workerd left.
+- grep for BroadcastChannel in example/: none.
+- Final gate: lint 0, npm test 0 (node 173, chromium 173, cjs 7,
+  relay 33, cross ok).
+
+## For later
+- The repo variable RELAY_URL must be set in GitHub before the Pages
+  build is useful; without it the build falls back to localhost:8787.
+
+---
