@@ -220,6 +220,58 @@ test('a hello with a new nonce before open rejects', async t => {
         'the other side waits until aborted')
 })
 
+/**
+ * Two taps that forward everything. When either side writes its first
+ * description (its roles are settled, and it has not opened), `inject`
+ * runs with that side's tap and the other one's.
+ */
+function injectOnSettle (
+    inject:(settled:Tapped, other:Tapped) => void
+):[Tapped, Tapped] {
+    let seen = false
+    const watch = (mine:() => Tapped, other:() => Tapped) => {
+        return (msg:SignalMessage) => {
+            if (msg.type === 'description' && !seen) {
+                seen = true
+                inject(mine(), other())
+            }
+            return msg
+        }
+    }
+    const [pa, pb] = signalingPair()
+    const sa:Tapped = tap(pa, watch(() => sa, () => sb))
+    const sb:Tapped = tap(pb, watch(() => sb, () => sa))
+    return [sa, sb]
+}
+
+test('a hello repeating the settled nonce before open is ignored',
+    async t => {
+        const [sa, sb] = injectOnSettle((side, other) => {
+            const theirs = hellos(other.written).at(-1)!
+            const mine = hellos(side.written).at(-1)!
+            if (theirs.type !== 'hello' || mine.type !== 'hello') return
+            side.inject({ type: 'hello', nonce: theirs.nonce, ack: mine.nonce })
+        })
+        const [a, b] = await Promise.all([
+            connect({ signaling: sa }),
+            connect({ signaling: sb })
+        ])
+        t.ok(await roundTrip(a, b), 'both sides open and carry data')
+        await closeBoth(a, b)
+    })
+
+test('explicit polite: a hello before open does not reject', async t => {
+    const [sa, sb] = injectOnSettle(side => {
+        side.inject({ type: 'hello', nonce: 0xfffffff0 })
+    })
+    const [a, b] = await Promise.all([
+        connect({ signaling: sa, polite: true }),
+        connect({ signaling: sb, polite: false })
+    ])
+    t.ok(await roundTrip(a, b), 'both sides open and carry data')
+    await closeBoth(a, b)
+})
+
 function deferred<T> () {
     let resolve!:(value:T) => void
     const promise = new Promise<T>(_resolve => { resolve = _resolve })
