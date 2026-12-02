@@ -360,3 +360,19 @@ Effort: medium. Agent exit: 0. Subagents: 0. Cost: $1.11. Checked items: "A thir
   (relay 17/17).
 
 ---
+<!-- redeye:entry ticket=cloudflare-relay:4 attempt=0 outcome=merge -->
+## 2026-12-02 10:35 -- cloudflare-relay/04 -- merge failed
+
+Merge failed.
+```
+Rebasing (1/1)error: could not apply 42c9abc... relay: GET /ice-servers returns STUN plus short-lived TURN
+hint: Resolve all conflicts manually, mark them as resolved with
+hint: "git add/rm <conflicted_files>", then run "git rebase --continue".
+hint: You can instead skip this commit: run "git rebase --skip".
+hint: To abort and get back to the state before "git rebase", run "git rebase --abort".
+hint: Disable this message with "git config set advice.mergeConflict false"
+Could not apply 42c9abc... relay: GET /ice-servers returns STUN plus short-lived TURN
+
+```
+
+---
