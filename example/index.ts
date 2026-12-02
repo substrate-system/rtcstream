@@ -300,11 +300,28 @@ function sleep (ms:number):Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms))
 }
 
+// The last ICE server list and when it stops being reused. Each fetch
+// makes the relay ask Cloudflare for a new TURN credential, so retries
+// (a full room, a lost relay) reuse the list instead. The relay's TURN
+// credentials last 2 hours; reusing a list for at most 1 hour leaves a
+// connection made from it at least an hour of TURN.
+const ICE_CACHE_MS = 60 * 60 * 1000
+let iceCache:{ servers:RTCIceServer[], until:number }|null = null
+
 /**
  * The ICE servers to use: Cloudflare STUN, plus short-lived TURN
- * credentials when the relay has them.
+ * credentials when the relay has them. Reuses a recent list.
  */
 async function getIceServers (signal:AbortSignal):Promise<RTCIceServer[]> {
+    if (iceCache && Date.now() < iceCache.until) return iceCache.servers
+    const servers = await fetchIceServers(signal)
+    iceCache = { servers, until: Date.now() + ICE_CACHE_MS }
+    return servers
+}
+
+async function fetchIceServers (
+    signal:AbortSignal
+):Promise<RTCIceServer[]> {
     const res = await fetch(RELAY_URL + '/ice-servers', { signal })
         .catch(err => {
             if (signal.aborted) throw err
