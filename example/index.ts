@@ -1,34 +1,13 @@
-import { type FunctionComponent, render } from 'preact'
+import { render } from 'preact'
 import { html } from 'htm/preact'
-import { useRef } from 'preact/hooks'
 import { signal, batch } from '@preact/signals'
 import { S } from '@substrate-system/stream'
-import { SubstrateButton } from '@substrate-system/button'
-import { SubstrateInput } from '@substrate-system/input'
 import { connect, type Connection, type Outgoing } from '../src/index.js'
 import { type SignalMessage, fromBroadcastChannel } from '../src/signaling.js'
 import { chunk } from '../src/util.js'
 import { type Frame, CHUNK_SIZE, decode, encode, frame } from './protocol.js'
-import { SPACE } from './constants.js'
+import { type Entry, type Status, Example } from './components.js'
 import './style.css'
-
-type Status = 'waiting'|'open'|'error'
-
-interface Entry {
-    key:number;
-    from:'me'|'peer';
-    text?:string;
-    // a chat message that could not be sent
-    failed?:boolean;
-    file?:{
-        name:string;
-        size:number;
-        done:number;
-        url?:string;
-        // the transfer stopped before the end
-        failed?:boolean;
-    };
-}
 
 interface Incoming {
     key:number;
@@ -39,7 +18,6 @@ interface Incoming {
 }
 
 const room = decodeURIComponent(location.hash.slice(1)) || 'default'
-
 const status = signal<Status>('waiting')
 const errorText = signal<string|null>(null)
 const entries = signal<Entry[]>([])
@@ -51,6 +29,37 @@ let leaving = false
 let writer:WritableStreamDefaultWriter<Outgoing>|null = null
 let nextKey = 0
 let nextFileId = 0
+
+const RETRY_MS = 2000
+// the most time to wait before rejoining after a restart
+const RESTART_MS = 1000
+
+addEventListener('hashchange', () => location.reload())
+addEventListener('pagehide', () => {
+    leaving = true
+    attempt?.abort()
+})
+// a page restored from the back-forward cache starts over
+addEventListener('pageshow', ev => {
+    if (ev.persisted) location.reload()
+})
+
+// An HMR update runs this module again in the same page. Stop this
+// copy's loop first, or the page joins the room twice.
+import.meta.hot?.dispose(() => {
+    leaving = true
+    attempt?.abort()
+})
+
+render(html`<${Example}
+    room=${room}
+    status=${status}
+    errorText=${errorText}
+    entries=${entries}
+    sendChat=${sendChat}
+    sendFile=${sendFile}
+/>`, document.getElementById('root')!)
+run()
 
 function add (entry:Omit<Entry, 'key'>):number {
     const key = nextKey++
@@ -67,10 +76,6 @@ function updateFile (key:number, patch:Partial<FileState>) {
             e
     })
 }
-
-const RETRY_MS = 2000
-// the most time to wait before rejoining after a restart
-const RESTART_MS = 1000
 
 /**
  * Connect, read until the peer leaves, then wait for the next peer.
@@ -268,137 +273,3 @@ async function writeFile (
 
     await w.write(encode({ type:'file-end', id }))
 }
-
-function size (n:number):string {
-    if (n < 1024) return n + ' B'
-    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KiB'
-    return (n / (1024 * 1024)).toFixed(1) + ' MiB'
-}
-
-const StatusLine:FunctionComponent = function () {
-    if (status.value === 'open') {
-        return html`<p class="status open">Connected to the other tab.</p>`
-    }
-    if (status.value === 'error') {
-        return html`<p class="status error">Error: ${errorText.value}</p>`
-    }
-    return html`<p class="status waiting">
-        Waiting for a second tab. Open${SPACE}
-        <a href=${location.href} target="_blank">this page</a>${SPACE}
-        in another tab.
-    </p>`
-}
-
-const EntryView:FunctionComponent<{ entry:Entry }> = function ({ entry }) {
-    const who = entry.from === 'me' ? 'You' : 'Peer'
-    if (entry.file) {
-        const f = entry.file
-        const body = f.url ?
-            html`<a href=${f.url} download=${f.name}>${f.name}</a>
-                (${size(f.size)})` :
-            f.failed ?
-                html`${f.name}: stopped after ${size(f.done)} of
-                    ${size(f.size)}` :
-                html`${f.name}: ${size(f.done)} of ${size(f.size)}`
-        return html`<li class=${entry.from}><b>${who}:</b> ${body}</li>`
-    }
-    return html`<li class=${entry.from}><b>${who}:</b> ${entry.text}
-        ${entry.failed ? ' (not sent)' : ''}</li>`
-}
-
-const Example:FunctionComponent = function () {
-    const open = status.value === 'open'
-    const fileInput = useRef<HTMLInputElement>(null)
-
-    function onChat (ev:SubmitEvent) {
-        ev.preventDefault()
-        const form = ev.target as HTMLFormElement
-        const input = form.elements.namedItem('text') as HTMLInputElement
-        const text = input.value.trim()
-        if (!text) return
-        input.value = ''
-        sendChat(text)
-    }
-
-    function onFile (ev:Event) {
-        const input = ev.target as HTMLInputElement
-        const file = input.files?.[0]
-        input.value = ''
-        if (file) sendFile(file)
-    }
-
-    // Preact renders the inner markup of the substrate elements, and the
-    // elements adopt it. `disabled` goes on the inner `<button>`, because
-    // `substrate-button` does not copy a host `disabled` that was set
-    // before the button was appended.
-    return html`<div class="demo">
-        <header>
-            <h1>rtcstream</h1>
-            <p>
-                Chat and send files between two tabs over a WebRTC data
-                channel. The tabs find each other through a
-                BroadcastChannel, so no server is involved.
-            </p>
-            <p>
-                Room: <code>${room}</code>. The room is the URL hash.
-                A room holds two tabs. Use a different hash, for example
-                <code>#my-room</code>, to start another room.
-            </p>
-            <${StatusLine} />
-        </header>
-
-        <ul class="messages">
-            ${entries.value.map(e => html`
-                <${EntryView} key=${e.key} entry=${e} />
-            `)}
-        </ul>
-
-        <form class="chat" onSubmit=${onChat}>
-            <${SubstrateInput.TAG} name="text" disabled=${!open}>
-                <div class="substrate input text">
-                    <input id="chat-text" autocomplete="off"
-                        placeholder="Message" aria-label="Message" />
-                </div>
-            <//>
-            <${SubstrateButton.TAG}>
-                <button class="substrate-button btn" type="submit"
-                    disabled=${!open}
-                >
-                    <span class="btn-content">Send</span>
-                </button>
-            <//>
-        </form>
-
-        <div class="file">
-            <${SubstrateButton.TAG}>
-                <button class="substrate-button btn" type="button"
-                    disabled=${!open}
-                    onClick=${() => fileInput.current?.click()}
-                >
-                    <span class="btn-content">Send a file</span>
-                </button>
-            <//>
-            <input type="file" hidden ref=${fileInput} onChange=${onFile} />
-        </div>
-    </div>`
-}
-
-addEventListener('hashchange', () => location.reload())
-addEventListener('pagehide', () => {
-    leaving = true
-    attempt?.abort()
-})
-// a page restored from the back-forward cache starts over
-addEventListener('pageshow', ev => {
-    if (ev.persisted) location.reload()
-})
-
-// An HMR update runs this module again in the same page. Stop this
-// copy's loop first, or the page joins the room twice.
-import.meta.hot?.dispose(() => {
-    leaving = true
-    attempt?.abort()
-})
-
-render(html`<${Example} />`, document.getElementById('root')!)
-run()
