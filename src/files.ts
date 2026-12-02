@@ -36,9 +36,10 @@ export interface SendFileOptions {
 
 /**
  * How `receiveFiles` delivers a file's bytes. `'blob'` collects them
- * into a `Blob` on the `complete` event.
+ * into a `Blob` on the `complete` event. `'stream'` gives each file a
+ * `ReadableStream` of its bytes on the `file` event.
  */
-export type FileMode = 'blob'
+export type FileMode = 'blob'|'stream'
 
 export interface ReceiveFilesOptions {
     /** How to deliver a file's bytes. Default `'blob'`. */
@@ -83,6 +84,28 @@ export type FileEvent =
     FileStartEvent|
     FileProgressEvent|
     FileCompleteEvent|
+    FileErrorEvent
+
+/** In stream mode, a new file is arriving, with a stream of its bytes. */
+export interface FileStreamStartEvent extends FileStartEvent {
+    /**
+     * The file's bytes. It closes at the end of the file, and errors if
+     * the file fails. Read it, or the whole connection stalls.
+     */
+    stream:ReadableStream<Uint8Array>;
+}
+
+/** In stream mode, a file arrived in full. Its stream has closed. */
+export interface FileStreamCompleteEvent {
+    type:'complete';
+    id:number;
+}
+
+/** The file events of stream mode. */
+export type FileStreamEvent =
+    FileStreamStartEvent|
+    FileProgressEvent|
+    FileStreamCompleteEvent|
     FileErrorEvent
 
 type Control =
@@ -179,18 +202,91 @@ interface Transfer {
     size:number;
     mime:string;
     received:number;
+    /** Blob mode: the bytes so far. */
     parts:Uint8Array[];
+    /** Stream mode: the file's stream. */
+    sink:FileSink|null;
+}
+
+/** Bytes a file's stream buffers before the transform waits for it. */
+const STREAM_BUFFER = 4 * FRAME_SIZE
+
+/**
+ * The writing side of a file's stream in stream mode.
+ */
+class FileSink {
+    readonly stream:ReadableStream<Uint8Array>
+    #controller!:ReadableStreamDefaultController<Uint8Array>
+    #wake:(() => void)|null = null
+    #cancelled = false
+
+    constructor () {
+        this.stream = new ReadableStream<Uint8Array>({
+            start: controller => { this.#controller = controller },
+            pull: () => this.#resume(),
+            cancel: () => {
+                this.#cancelled = true
+                this.#resume()
+            }
+        }, {
+            highWaterMark: STREAM_BUFFER,
+            size: chunk => chunk.byteLength
+        })
+    }
+
+    /**
+     * Queue bytes. Resolves once the stream wants more, so the caller
+     * honours the reader's backpressure.
+     */
+    write (bytes:Uint8Array):Promise<void>|void {
+        if (this.#cancelled) return
+        this.#controller.enqueue(bytes)
+        if ((this.#controller.desiredSize ?? 1) > 0) return
+        return new Promise(resolve => { this.#wake = resolve })
+    }
+
+    close ():void {
+        if (!this.#cancelled) this.#controller.close()
+    }
+
+    error (reason:unknown):void {
+        if (this.#cancelled) return
+        this.#cancelled = true
+        this.#controller.error(reason)
+        this.#resume()
+    }
+
+    #resume ():void {
+        const wake = this.#wake
+        this.#wake = null
+        wake?.()
+    }
 }
 
 /**
  * A `TransformStream` for a connection's incoming messages. File
  * traffic becomes file events, and every other message passes through
  * unchanged and in order.
+ *
+ * In stream mode, each `file` event carries a stream of the file's
+ * bytes, and the transform waits while that stream is full. A file
+ * stream that nobody reads stalls every later message.
  */
 export function receiveFiles (
+    opts?:ReceiveFilesOptions&{ mode?:'blob' }
+):TransformStream<Incoming, Incoming|FileEvent>
+export function receiveFiles (
+    opts:ReceiveFilesOptions&{ mode:'stream' }
+):TransformStream<Incoming, Incoming|FileStreamEvent>
+export function receiveFiles (
+    opts?:ReceiveFilesOptions
+):TransformStream<Incoming, Incoming|FileEvent|FileStreamEvent>
+export function receiveFiles (
     opts:ReceiveFilesOptions = {}
-):TransformStream<Incoming, Incoming|FileEvent> {
+):TransformStream<Incoming, Incoming|FileEvent|FileStreamEvent> {
+    type Out = Incoming|FileEvent|FileStreamEvent
     const max = opts.maxFileSize ?? Infinity
+    const streaming = opts.mode === 'stream'
     const active = new Map<number, Transfer>()
     // Files that already failed: their later traffic is swallowed.
     const failed = new Set<number>()
@@ -198,14 +294,20 @@ export function receiveFiles (
     function fail (
         id:number,
         message:string,
-        controller:TransformStreamDefaultController<Incoming|FileEvent>
+        controller:TransformStreamDefaultController<Out>
     ):void {
+        const reason = new Error(message)
+        active.get(id)?.sink?.error(reason)
         active.delete(id)
         failed.add(id)
-        controller.enqueue({ type: 'error', id, reason: new Error(message) })
+        controller.enqueue({ type: 'error', id, reason })
     }
 
-    return new TransformStream<Incoming, Incoming|FileEvent>({
+    // `cancel` runs when the input errors (or the output is cancelled).
+    // TypeScript's DOM types do not list it yet.
+    const transformer:Transformer<Incoming, Out>&{
+        cancel (reason:unknown):void
+    } = {
         transform (msg, controller) {
             if (typeof msg === 'string') {
                 const ctl = parseControl(msg)
@@ -218,19 +320,24 @@ export function receiveFiles (
                         return fail(id, 'file is larger than maxFileSize',
                             controller)
                     }
+                    const sink = streaming ? new FileSink() : null
                     active.set(id, {
                         size: ctl.size,
                         mime: ctl.mime,
                         received: 0,
-                        parts: []
+                        parts: [],
+                        sink
                     })
-                    return controller.enqueue({
+                    const start:FileStartEvent = {
                         type: 'file',
                         id,
                         name: ctl.name,
                         size: ctl.size,
                         mime: ctl.mime
-                    })
+                    }
+                    return controller.enqueue(sink ?
+                        { ...start, stream: sink.stream } :
+                        start)
                 }
 
                 const file = active.get(id)
@@ -246,14 +353,15 @@ export function receiveFiles (
                     return
                 }
 
-                active.delete(id)
                 if (file.received !== file.size) {
-                    controller.enqueue({
-                        type: 'error',
-                        id,
-                        reason: new Error('file ended short of its size')
-                    })
+                    fail(id, 'file ended short of its size', controller)
+                    failed.delete(id)
                     return
+                }
+                active.delete(id)
+                if (file.sink) {
+                    file.sink.close()
+                    return controller.enqueue({ type: 'complete', id })
                 }
                 return controller.enqueue({
                     type: 'complete',
@@ -276,20 +384,28 @@ export function receiveFiles (
                 return fail(id, 'file is larger than its declared size',
                     controller)
             }
-            file.parts.push(bytes)
             controller.enqueue({
                 type: 'progress',
                 id,
                 received: file.received
             })
+            if (file.sink) return file.sink.write(bytes)
+            file.parts.push(bytes)
         },
 
         flush (controller) {
-            for (const id of active.keys()) {
+            for (const id of [...active.keys()]) {
                 fail(id, 'the input ended before the file did', controller)
             }
+        },
+
+        cancel (reason) {
+            for (const file of active.values()) file.sink?.error(reason)
+            active.clear()
         }
-    })
+    }
+
+    return new TransformStream<Incoming, Out>(transformer)
 }
 
 function isFrame (msg:Uint8Array):boolean {
