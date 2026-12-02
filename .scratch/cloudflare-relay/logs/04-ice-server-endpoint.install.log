@@ -1,5 +1,5 @@
 
-up to date in 696ms
+up to date in 8s
 npm warn install-scripts 1 package had install scripts blocked because they are not covered by allowScripts:
 npm warn install-scripts   workerd@1.20261129.1 (postinstall: node install.js)
 npm warn install-scripts

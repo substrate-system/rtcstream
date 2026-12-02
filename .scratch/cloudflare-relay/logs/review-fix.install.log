@@ -4,7 +4,7 @@ npm warn deprecated lodash.template@4.18.1: This package is deprecated. Use http
 npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
 npm warn deprecated coffee-script@1.12.7: CoffeeScript on NPM has moved to "coffeescript" (no hyphen)
 
-added 443 packages in 8s
+added 443 packages in 1m
 npm warn install-scripts 2 packages had install scripts blocked because they are not covered by allowScripts:
 npm warn install-scripts   fsevents@2.3.3 (install: node-gyp rebuild)
 npm warn install-scripts   workerd@1.20261129.1 (postinstall: node install.js)

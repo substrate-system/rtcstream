@@ -18,7 +18,7 @@ npm notice run esbuild src/*.ts --format=esm --metafile=dist/meta.json --keep-na
   dist/broadcast-channel.js.map   1.7kb
   dist/node.js.map                1.0kb
 
-⚡ Done in 5ms
+⚡ Done in 7ms
 /Users/nick/code/rtcstream.review-fix/node_modules/typescript/lib/lib.es5.d.ts
 /Users/nick/code/rtcstream.review-fix/node_modules/typescript/lib/lib.es2015.d.ts
 /Users/nick/code/rtcstream.review-fix/node_modules/typescript/lib/lib.es2016.d.ts
@@ -249,7 +249,7 @@ npm notice run esbuild ./src/*.ts --format=esm --keep-names --bundle --external:
   dist/broadcast-channel.min.js.map   9.3kb
   dist/util.min.js.map                2.5kb
 
-⚡ Done in 5ms
+⚡ Done in 11ms
 npm notice run @substrate-system/rtcstream@0.0.0 build-cjs:min
 npm notice run node ./scripts/build-cjs.mjs --minify
 npm notice run @substrate-system/rtcstream@0.0.0 test:bundle
@@ -792,28 +792,48 @@ ok 8 a request with no Origin gets 403
 # after a socket leaves, a new one joins the one that stayed
 ok 9 the new socket reads the one that stayed
 ok 10 the one that stayed reads the new socket
+# with no TURN secrets the ICE servers are STUN only
+ok 11 the request succeeds
+ok 12 only Cloudflare STUN
+# with TURN secrets the ICE servers add the TURN entries
+ok 13 the request succeeds
+ok 14 Cloudflare STUN, then the stubbed TURN entries
+# when the TURN credentials API fails the ICE servers are STUN only
+ok 15 the request still succeeds
+ok 16 only Cloudflare STUN
+# the ICE server response has CORS only for allowed origins
+ok 17 an allowed origin gets a CORS header for itself
+ok 18 a disallowed origin gets no CORS header
+# the TURN key id and API token never leave the relay
+ok 19 the key id is not in the response (http://localhost:5173)
+ok 20 the API token is not in the response (http://localhost:5173)
+ok 21 the key id is not in the response (https://elsewhere.example)
+ok 22 the API token is not in the response (https://elsewhere.example)
 # a third socket is told the room is full
-ok 11 the third socket closes with the room-full code
-ok 12 b still reads a
-ok 13 a still reads b
+ok 23 the third socket closes with the room-full code
+ok 24 b still reads a
+ok 25 a still reads b
 # a socket that stops pinging gives its slot to a newcomer
-ok 14 the newcomer joins
-ok 15 the ghost is closed with the stale code
-ok 16 the newcomer reads the live socket
-ok 17 the live socket reads the newcomer
+ok 26 the newcomer joins
+ok 27 the ghost is closed with the stale code
+ok 28 the newcomer reads the live socket
+ok 29 the live socket reads the newcomer
 # a message over the size cap closes the sender
-ok 18 a message at the cap is forwarded
-ok 19 the sender closes with the size code
+ok 30 a message at the cap is forwarded
+ok 31 the sender closes with the size code
 # sending faster than the rate cap closes the sender
-ok 20 the sender closes with the rate code
+ok 32 the sender closes with the rate code
 # a bad room name cannot join
-ok 21 a name over 64 characters is closed with the bad-room code
-ok 22 a name with a disallowed character is closed
-ok 23 a 64-character name joins
+ok 33 a name over 64 characters is closed with the bad-room code
+ok 34 a name with a disallowed character is closed
+ok 35 a 64-character name joins
+# a room named like the ICE server route still joins
+ok 36 a socket to the "ice-servers" room is admitted
+ok 37 GET /ice-servers still answers
 # all done
 
-1..23
-# tests 23
-# pass  23
+1..37
+# tests 37
+# pass  37
 
 # ok
