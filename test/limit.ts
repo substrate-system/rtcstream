@@ -18,7 +18,7 @@ function counting ():{
             n++
         }
     }
-    return { PC, made:() => n }
+    return { PC, made: () => n }
 }
 
 test('connect() rejects at the limit before signaling', async t => {
@@ -29,9 +29,9 @@ test('connect() rejects at the limit before signaling', async t => {
     let err:unknown
     try {
         await connect({
-            signaling:tapped,
-            RTCPeerConnection:PC,
-            maxPeerConnections:0
+            signaling: tapped,
+            RTCPeerConnection: PC,
+            maxPeerConnections: 0
         })
     } catch (e) {
         err = e
@@ -58,11 +58,11 @@ test('referenced connections count toward the limit', async t => {
         // answers, so connect() stays pending until the abort.
         const [s] = pair()
         pending.push(connect({
-            signaling:s,
-            polite:true,
-            RTCPeerConnection:PC,
-            maxPeerConnections:limit,
-            signal:controller.signal
+            signaling: s,
+            polite: true,
+            RTCPeerConnection: PC,
+            maxPeerConnections: limit,
+            signal: controller.signal
         }))
     }
     t.ok(made() <= limit, 'should create at most `limit` connections')

@@ -11,8 +11,8 @@ import { loopback, roundTrip, closeBoth } from './helpers.js'
 test('connect() over the two ports of a MessageChannel', async t => {
     const mc = new MessageChannel()
     const [a, b] = await Promise.all([
-        connect({ signaling:loopback(fromMessagePort(mc.port1)) }),
-        connect({ signaling:loopback(fromMessagePort(mc.port2)) })
+        connect({ signaling: loopback(fromMessagePort(mc.port1)) }),
+        connect({ signaling: loopback(fromMessagePort(mc.port2)) })
     ])
     t.ok(await roundTrip(a, b), 'data round-trips both ways')
     await closeBoth(a, b)
@@ -60,8 +60,8 @@ export class Emitter {
 test('connect() over an in-memory emitter with fromCallbacks', async t => {
     const [ea, eb] = emitterPair()
     const [a, b] = await Promise.all([
-        connect({ signaling:loopback(fromCallbacks(ea)) }),
-        connect({ signaling:loopback(fromCallbacks(eb)) })
+        connect({ signaling: loopback(fromCallbacks(ea)) }),
+        connect({ signaling: loopback(fromCallbacks(eb)) })
     ])
     t.ok(await roundTrip(a, b), 'data round-trips both ways')
     await closeBoth(a, b)
@@ -72,8 +72,8 @@ test('connect() over two BroadcastChannels with one name', async t => {
     const bcA = new BroadcastChannel(name)
     const bcB = new BroadcastChannel(name)
     const [a, b] = await Promise.all([
-        connect({ signaling:loopback(fromBroadcastChannel(bcA)) }),
-        connect({ signaling:loopback(fromBroadcastChannel(bcB)) })
+        connect({ signaling: loopback(fromBroadcastChannel(bcA)) }),
+        connect({ signaling: loopback(fromBroadcastChannel(bcB)) })
     ])
     t.ok(await roundTrip(a, b), 'data round-trips both ways')
     await closeBoth(a, b)
@@ -87,12 +87,12 @@ test('filter drops unrelated messages on a shared transport', async t => {
     const [ea, eb] = emitterPair()
     const filter = (msg:unknown) => !(msg as { app?:string }).app
     const junk = () => {
-        ea.deliver({ type:'hello', nonce:1, app:'other' })
-        eb.deliver({ type:'hello', nonce:2 ** 32, app:'other' })
+        ea.deliver({ type: 'hello', nonce: 1, app: 'other' })
+        eb.deliver({ type: 'hello', nonce: 2 ** 32, app: 'other' })
     }
     const read:unknown[] = []
     const watch = (s:Signaling):Signaling => ({
-        readable:s.readable.pipeThrough(
+        readable: s.readable.pipeThrough(
             new TransformStream<SignalMessage, SignalMessage>({
                 transform (msg, controller) {
                     read.push(msg)
@@ -101,15 +101,15 @@ test('filter drops unrelated messages on a shared transport', async t => {
                 }
             })
         ),
-        writable:s.writable
+        writable: s.writable
     })
 
     const sa = watch(fromCallbacks(ea, { filter }))
     const sb = watch(fromCallbacks(eb, { filter }))
     junk()
     const [a, b] = await Promise.all([
-        connect({ signaling:loopback(sa) }),
-        connect({ signaling:loopback(sb) })
+        connect({ signaling: loopback(sa) }),
+        connect({ signaling: loopback(sb) })
     ])
     t.ok(await roundTrip(a, b), 'data round-trips both ways')
     t.ok(read.length > 0, 'connect() read signal messages')
@@ -126,15 +126,15 @@ test('custom encode and decode are applied', async t => {
     }
     let decoded = 0
     const opts = {
-        encode:(msg:SignalMessage) => JSON.stringify(msg),
-        decode:(data:string) => {
+        encode: (msg:SignalMessage) => JSON.stringify(msg),
+        decode: (data:string) => {
             decoded++
             return JSON.parse(data)
         }
     }
     const [a, b] = await Promise.all([
-        connect({ signaling:loopback(fromMessagePort(mc.port1, opts)) }),
-        connect({ signaling:loopback(fromMessagePort(mc.port2, opts)) })
+        connect({ signaling: loopback(fromMessagePort(mc.port1, opts)) }),
+        connect({ signaling: loopback(fromMessagePort(mc.port2, opts)) })
     ])
     t.ok(await roundTrip(a, b), 'data round-trips both ways')
     t.ok(raw.length > 0, 'the transport carried messages')
@@ -167,13 +167,13 @@ test('late join over BroadcastChannel', async t => {
         })
     })
     const bcA = new BroadcastChannel(name)
-    const pa = connect({ signaling:loopback(fromBroadcastChannel(bcA)) })
+    const pa = connect({ signaling: loopback(fromBroadcastChannel(bcA)) })
     await helloPosted
     spy.close()
 
     // B joins only after A has posted its hello, which B never sees
     const bcB = new BroadcastChannel(name)
-    const pb = connect({ signaling:loopback(fromBroadcastChannel(bcB)) })
+    const pb = connect({ signaling: loopback(fromBroadcastChannel(bcB)) })
     const [a, b] = await Promise.all([pa, pb])
     t.ok(await roundTrip(a, b), 'data round-trips both ways')
     await closeBoth(a, b)
@@ -182,7 +182,7 @@ test('late join over BroadcastChannel', async t => {
 })
 
 test('a message that arrives before the first read is queued', async t => {
-    const msg:SignalMessage = { type:'hello', nonce:42 }
+    const msg:SignalMessage = { type: 'hello', nonce: 42 }
 
     // MessagePort
     const mc = new MessageChannel()
@@ -229,6 +229,6 @@ test('a message that arrives before the first read is queued', async t => {
  */
 function arrived (target:MessagePort|BroadcastChannel):Promise<void> {
     return new Promise(resolve => {
-        target.addEventListener('message', () => resolve(), { once:true })
+        target.addEventListener('message', () => resolve(), { once: true })
     })
 }

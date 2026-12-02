@@ -38,8 +38,8 @@ export function pair ():[Signaling, Signaling] {
     const ab = new TransformStream<SignalMessage, SignalMessage>()
     const ba = new TransformStream<SignalMessage, SignalMessage>()
     return [
-        { readable:ba.readable, writable:ab.writable },
-        { readable:ab.readable, writable:ba.writable }
+        { readable: ba.readable, writable: ab.writable },
+        { readable: ab.readable, writable: ba.writable }
     ]
 }
 
@@ -152,8 +152,8 @@ export function fromBroadcastChannel<T = unknown> (
  */
 function cloneCallbacks<T> (target:MessagePort|BroadcastChannel):Callbacks<T> {
     return {
-        send:data => target.postMessage(data),
-        onMessage:onData => {
+        send: data => target.postMessage(data),
+        onMessage: onData => {
             const listener = (ev:Event) => onData((ev as MessageEvent).data)
             target.addEventListener('message', listener)
             return () => target.removeEventListener('message', listener)
@@ -186,8 +186,8 @@ export function fromWebSocket<T = unknown> (
     opts:AdapterOptions<T> = {}
 ):Signaling {
     const json:AdapterOptions<T> = {
-        encode:msg => JSON.stringify(msg) as T,
-        decode:data => typeof data === 'string' ? JSON.parse(data) : data
+        encode: msg => JSON.stringify(msg) as T,
+        decode: data => typeof data === 'string' ? JSON.parse(data) : data
     }
     return fromCallbacks<T>({
         async send (data) {

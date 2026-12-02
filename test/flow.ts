@@ -110,7 +110,7 @@ test('a write over maxMessageSize rejects and the writable lives on',
     async t => {
         const pair = channelPair()
         await pair.open
-        const a = fromDataChannel(pair.a, { maxMessageSize:1024 })
+        const a = fromDataChannel(pair.a, { maxMessageSize: 1024 })
         const b = fromDataChannel(pair.b)
         const writer = a.writable.getWriter()
         const reader = b.readable.getReader()
@@ -146,8 +146,8 @@ test('a write over maxMessageSize rejects and the writable lives on',
 test('connect(): a write over sctp.maxMessageSize rejects', async t => {
     const [sa, sb] = signalingPair()
     const [a, b] = await Promise.all([
-        connect({ signaling:sa, polite:true }),
-        connect({ signaling:sb, polite:false })
+        connect({ signaling: sa, polite: true }),
+        connect({ signaling: sb, polite: false })
     ])
     const limit = a.pc.sctp?.maxMessageSize
     t.ok(limit && limit > 0 && Number.isFinite(limit),
@@ -174,8 +174,8 @@ test('connect(): a write over sctp.maxMessageSize rejects', async t => {
 test('maxQueued: a peer that never reads errors and closes', async t => {
     const [sa, sb] = signalingPair()
     const [a, b] = await Promise.all([
-        connect({ signaling:sa, polite:true }),
-        connect({ signaling:sb, polite:false, maxQueued:3 })
+        connect({ signaling: sa, polite: true }),
+        connect({ signaling: sb, polite: false, maxQueued: 3 })
     ])
 
     // b never reads, so its queue overflows on the fourth message.
@@ -203,8 +203,8 @@ test('a send waiting on backpressure rejects when the channel closes',
         await pair.open
         const size = 16 * KiB
         const a = fromDataChannel(pair.a, {
-            highWaterMark:64 * KiB,
-            bufferedAmountLowThreshold:16 * KiB
+            highWaterMark: 64 * KiB,
+            bufferedAmountLowThreshold: 16 * KiB
         })
         const writer = a.writable.getWriter()
 

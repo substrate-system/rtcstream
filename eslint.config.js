@@ -123,12 +123,15 @@ export default tseslint.config(
                 after: false,
                 overrides: { arrow: { before: true, after: true } }
             }],
-            // No space around the colon in object and type-literal
-            // members (`{ a:1 }`, `classes?:string[]`).
+            // Object properties use a space; type annotations above
+            // govern type and class members separately.
             '@stylistic/key-spacing': ['error', {
                 beforeColon: false,
-                afterColon: false,
-                mode: 'strict'
+                afterColon: true,
+                mode: 'strict',
+                ignoredNodes: [
+                    'TSTypeLiteral', 'TSInterfaceBody', 'ClassBody'
+                ]
             }],
             // Let `local/union-spacing` own union/intersection spacing.
             '@stylistic/space-infix-ops': ['error', { ignoreTypes: true }],

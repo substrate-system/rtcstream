@@ -12,7 +12,7 @@ import {
     fromBroadcastChannel
 } from '../src/signaling.js'
 import { chunk } from '../src/util.js'
-import { type Frame, CHUNK_SIZE, decode, encode, frame } from './protocol.js'
+import { type Frame, CHUNK_SIZE, decode, frame } from './protocol.js'
 import {
     type Entry,
     type Status,
@@ -178,7 +178,7 @@ type FileState = NonNullable<Entry['file']>
 function updateFile (key:number, patch:Partial<FileState>) {
     entries.value = entries.value.map(e => {
         return (e.key === key && e.file) ?
-            { ...e, file:{ ...e.file, ...patch } } :
+            { ...e, file: { ...e.file, ...patch } } :
             e
     })
 }
@@ -199,15 +199,15 @@ async function run () {
 
         try {
             conn = await connect({
-                signaling:loopback(fromBroadcastChannel(bc, {
+                signaling: loopback(fromBroadcastChannel(bc, {
                     // After open, a reloaded peer closes the channel, so
                     // a new hello is a third tab, and must not end this
                     // connection.
-                    filter:watchRestart(() => {
+                    filter: watchRestart(() => {
                         if (!opened) current.abort()
                     })
                 })),
-                signal:current.signal
+                signal: current.signal
             })
             opened = true
             writer = conn.writable.getWriter()
@@ -277,16 +277,16 @@ function loopback (s:Signaling):Signaling {
                 const host = line?.match(/\S+\.local/)
                 if (!line || !host) return
                 controller.enqueue({
-                    type:'candidate',
-                    candidate:{
+                    type: 'candidate',
+                    candidate: {
                         ...msg.candidate,
-                        candidate:line.replace(host[0], '127.0.0.1')
+                        candidate: line.replace(host[0], '127.0.0.1')
                     }
                 })
             }
         })
     )
-    return { readable, writable:s.writable }
+    return { readable, writable: s.writable }
 }
 
 /**
@@ -305,19 +305,19 @@ function onFrame (
 ):Map<number, Incoming> {
     switch (f.type) {
         case 'chat':
-            add({ from:'peer', text:f.text })
+            add({ from: 'peer', text: f.text })
             break
         case 'file': {
             const key = add({
-                from:'peer',
-                file:{ name:f.name, size:f.size, done:0 }
+                from: 'peer',
+                file: { name: f.name, size: f.size, done: 0 }
             })
             files.set(f.id, {
                 key,
-                name:f.name,
-                mime:f.mime,
-                parts:[],
-                done:0
+                name: f.name,
+                mime: f.mime,
+                parts: [],
+                done: 0
             })
             break
         }
@@ -326,15 +326,15 @@ function onFrame (
             if (!file) break
             file.parts.push(f.bytes as Uint8Array<ArrayBuffer>)
             file.done += f.bytes.byteLength
-            updateFile(file.key, { done:file.done })
+            updateFile(file.key, { done: file.done })
             break
         }
         case 'file-end': {
             const file = files.get(f.id)
             if (!file) break
             files.delete(f.id)
-            const blob = new Blob(file.parts, { type:file.mime })
-            updateFile(file.key, { url:URL.createObjectURL(blob) })
+            const blob = new Blob(file.parts, { type: file.mime })
+            updateFile(file.key, { url: URL.createObjectURL(blob) })
             break
         }
     }
@@ -344,11 +344,11 @@ function onFrame (
 async function sendChat (text:string) {
     if (!writer) return
     try {
-        await writer.write(encode({ type:'chat', text }))
-        add({ from:'me', text })
+        await writer.write(JSON.stringify({ type: 'chat', text }))
+        add({ from: 'me', text })
     } catch {
         // the peer left
-        add({ from:'me', text, failed:true })
+        add({ from: 'me', text, failed: true })
     }
 }
 
@@ -361,14 +361,14 @@ async function sendFile (file:File) {
     const w = writer
     if (!w) return
     const key = add({
-        from:'me',
-        file:{ name:file.name, size:file.size, done:0 }
+        from: 'me',
+        file: { name: file.name, size: file.size, done: 0 }
     })
     try {
         await writeFile(w, file, key)
     } catch {
         // the peer left
-        updateFile(key, { failed:true })
+        updateFile(key, { failed: true })
     }
 }
 
@@ -378,12 +378,12 @@ async function writeFile (
     key:number
 ) {
     const id = nextFileId++
-    await w.write(encode({
-        type:'file',
+    await w.write(JSON.stringify({
+        type: 'file',
         id,
-        name:file.name,
-        size:file.size,
-        mime:file.type
+        name: file.name,
+        size: file.size,
+        mime: file.type
     }))
 
     const frames = file.stream()
@@ -398,7 +398,7 @@ async function writeFile (
     const reader = frames.getReader()
     try {
         for (;;) {
-            const { done:end, value } = await reader.read()
+            const { done: end, value } = await reader.read()
             if (end) break
             await w.write(value)
             done += value.byteLength - 4
@@ -409,5 +409,5 @@ async function writeFile (
         throw err
     }
 
-    await w.write(encode({ type:'file-end', id }))
+    await w.write(JSON.stringify({ type: 'file-end', id }))
 }

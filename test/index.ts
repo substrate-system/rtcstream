@@ -80,7 +80,7 @@ test('N writes arrive as N reads, in order', async t => {
         // alternate strings and binary of varying length
         sent.push(i % 2 ?
             'msg ' + i :
-            Array.from({ length:i + 1 }, (_, j) => (i + j) % 256))
+            Array.from({ length: i + 1 }, (_, j) => (i + j) % 256))
     }
     for (const msg of sent) {
         writer.write(typeof msg === 'string' ? msg : new Uint8Array(msg))
@@ -153,8 +153,8 @@ test('close() resolves closed and ends the remote readable', async t => {
 test('connect() over pair() signaling with explicit polite', async t => {
     const [sa, sb] = signalingPair()
     const [a, b] = await Promise.all([
-        connect({ signaling:sa, polite:true }),
-        connect({ signaling:sb, polite:false })
+        connect({ signaling: sa, polite: true }),
+        connect({ signaling: sb, polite: false })
     ])
 
     t.equal(a.channel.readyState, 'open', 'channel a is open')
@@ -201,14 +201,14 @@ test('connect() uses an injected RTCPeerConnection', async t => {
     const [sa, sb] = signalingPair()
     const [a, b] = await Promise.all([
         mainConnect({
-            signaling:sa,
-            polite:true,
-            RTCPeerConnection:Counted
+            signaling: sa,
+            polite: true,
+            RTCPeerConnection: Counted
         }),
         mainConnect({
-            signaling:sb,
-            polite:false,
-            RTCPeerConnection:Counted
+            signaling: sb,
+            polite: false,
+            RTCPeerConnection: Counted
         })
     ])
 
@@ -232,7 +232,7 @@ test('connect() without any RTCPeerConnection throws an Error', async t => {
     g.RTCPeerConnection = undefined
     const [sa] = signalingPair()
     try {
-        await mainConnect({ signaling:sa, polite:true })
+        await mainConnect({ signaling: sa, polite: true })
         t.fail('should not resolve')
     } catch (err) {
         t.ok(err instanceof Error, 'should reject with an Error')
@@ -246,14 +246,14 @@ test('an explicit undefined RTCPeerConnection keeps the default',
         const [sa, sb] = signalingPair()
         const [a, b] = await Promise.all([
             connect({
-                signaling:sa,
-                polite:true,
-                RTCPeerConnection:undefined
+                signaling: sa,
+                polite: true,
+                RTCPeerConnection: undefined
             }),
             connect({
-                signaling:sb,
-                polite:false,
-                RTCPeerConnection:undefined
+                signaling: sb,
+                polite: false,
+                RTCPeerConnection: undefined
             })
         ])
         t.ok(await roundTrip(a, b), 'should carry data both ways')
@@ -262,10 +262,10 @@ test('an explicit undefined RTCPeerConnection keeps the default',
 
 test('custom channel label and id are used on both peers', async t => {
     const [sa, sb] = signalingPair()
-    const channel = { label:'custom-label', id:7 }
+    const channel = { label: 'custom-label', id: 7 }
     const [a, b] = await Promise.all([
-        connect({ signaling:sa, polite:true, channel }),
-        connect({ signaling:sb, polite:false, channel })
+        connect({ signaling: sa, polite: true, channel }),
+        connect({ signaling: sb, polite: false, channel })
     ])
 
     t.equal(a.channel.label, 'custom-label', 'label on a')

@@ -41,10 +41,6 @@ export const HEADER_SIZE = 4
  */
 export const CHUNK_SIZE = 16 * 1024 - HEADER_SIZE
 
-export function encode (msg:Control):string {
-    return JSON.stringify(msg)
-}
-
 /**
  * Prefix a piece of file data with its file id.
  */
@@ -64,9 +60,9 @@ export function decode (msg:Incoming):Frame|null {
         if (msg.byteLength < HEADER_SIZE) return null
         const view = new DataView(msg.buffer, msg.byteOffset, HEADER_SIZE)
         return {
-            type:'chunk',
-            id:view.getUint32(0),
-            bytes:msg.subarray(HEADER_SIZE)
+            type: 'chunk',
+            id: view.getUint32(0),
+            bytes: msg.subarray(HEADER_SIZE)
         }
     }
 

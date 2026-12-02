@@ -20,6 +20,6 @@ const NodeRTCPeerConnection = Polyfill as unknown as typeof globalThis.RTCPeerCo
 export function connect (opts:ConnectOptions):Promise<Connection> {
     return connectWith({
         ...opts,
-        RTCPeerConnection:opts.RTCPeerConnection ?? NodeRTCPeerConnection
+        RTCPeerConnection: opts.RTCPeerConnection ?? NodeRTCPeerConnection
     })
 }

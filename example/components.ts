@@ -1,9 +1,6 @@
 import { type FunctionComponent } from 'preact'
 import { html } from 'htm/preact'
-import { useRef } from 'preact/hooks'
 import { type Signal } from '@preact/signals'
-import { SubstrateButton } from '@substrate-system/button'
-import { SubstrateInput } from '@substrate-system/input'
 import { SPACE } from './constants.js'
 
 export type Status = 'waiting'|'open'|'error'

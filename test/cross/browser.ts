@@ -17,9 +17,9 @@ function room (name:string):string {
 function opened (ws:WebSocket):Promise<void> {
     if (ws.readyState === WebSocket.OPEN) return Promise.resolve()
     return new Promise((resolve, reject) => {
-        ws.addEventListener('open', () => resolve(), { once:true })
+        ws.addEventListener('open', () => resolve(), { once: true })
         ws.addEventListener('error', () => reject(new Error('ws error')), {
-            once:true
+            once: true
         })
     })
 }
@@ -32,7 +32,7 @@ test('a write before the socket opens is sent once it opens', async t => {
 
     const sender = new WebSocket(name)
     t.equal(sender.readyState, WebSocket.CONNECTING, 'still connecting')
-    const msg:SignalMessage = { type:'hello', nonce:7 }
+    const msg:SignalMessage = { type: 'hello', nonce: 7 }
     const writer = fromWebSocket(sender).writable.getWriter()
     const written = writer.write(msg)
 
@@ -53,11 +53,11 @@ test('custom encode, decode and filter are honored', async t => {
     const raw:unknown[] = []
     receiver.addEventListener('message', ev => raw.push(ev.data))
     const opts = {
-        encode:(msg:SignalMessage) => 'rtc:' + JSON.stringify(msg),
-        decode:(data:string) => data.startsWith('rtc:') ?
+        encode: (msg:SignalMessage) => 'rtc:' + JSON.stringify(msg),
+        decode: (data:string) => data.startsWith('rtc:') ?
             JSON.parse(data.slice(4)) :
-            { unrelated:data },
-        filter:(msg:unknown) => !(msg as { unrelated?:string }).unrelated
+            { unrelated: data },
+        filter: (msg:unknown) => !(msg as { unrelated?:string }).unrelated
     }
     const incoming = fromWebSocket(receiver, opts).readable.getReader()
     const writer = fromWebSocket(sender, opts).writable.getWriter()
@@ -65,9 +65,9 @@ test('custom encode, decode and filter are honored', async t => {
     // unrelated traffic on the shared socket arrives first
     other.send('chatter')
     await new Promise<void>(resolve => {
-        receiver.addEventListener('message', () => resolve(), { once:true })
+        receiver.addEventListener('message', () => resolve(), { once: true })
     })
-    const msg:SignalMessage = { type:'hello', nonce:9 }
+    const msg:SignalMessage = { type: 'hello', nonce: 9 }
     await writer.write(msg)
 
     t.deepEqual((await incoming.read()).value, msg, 'decoded message')
@@ -81,7 +81,7 @@ test('custom encode, decode and filter are honored', async t => {
 
 test('the Node peer and this browser exchange messages', async t => {
     const ws = new WebSocket(RELAY_URL + '/peer')
-    const conn = await connect({ signaling:loopback(fromWebSocket(ws)) })
+    const conn = await connect({ signaling: loopback(fromWebSocket(ws)) })
     t.ok(conn.channel.readyState === 'open', 'connect() resolves')
 
     const reader = conn.readable.getReader()

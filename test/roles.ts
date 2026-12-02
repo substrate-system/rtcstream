@@ -12,8 +12,8 @@ import {
 test('connect() with polite omitted on both sides', async t => {
     const [sa, sb] = signalingPair()
     const [a, b] = await Promise.all([
-        connect({ signaling:sa }),
-        connect({ signaling:sb })
+        connect({ signaling: sa }),
+        connect({ signaling: sb })
     ])
     t.equal(a.channel.readyState, 'open', 'channel a is open')
     t.equal(b.channel.readyState, 'open', 'channel b is open')
@@ -35,7 +35,7 @@ test('an equal-nonce tie is re-rolled and the peers connect', async t => {
             if (msg.type !== 'hello' || seen) return msg
             seen = true
             mine.resolve(msg.nonce)
-            return { ...msg, nonce:await theirs.promise }
+            return { ...msg, nonce: await theirs.promise }
         }
     }
     const [pa, pb] = signalingPair()
@@ -43,8 +43,8 @@ test('an equal-nonce tie is re-rolled and the peers connect', async t => {
     const sb = tap(pb, swap(firstB, firstA))
 
     const [a, b] = await Promise.all([
-        connect({ signaling:sa }),
-        connect({ signaling:sb })
+        connect({ signaling: sa }),
+        connect({ signaling: sb })
     ])
     t.ok(await roundTrip(a, b), 'data round-trips both ways')
 
@@ -66,8 +66,8 @@ test('glare: both peers start connect() in the same tick', async t => {
     for (const [name, politeA, politeB] of cases) {
         const [sa, sb] = signalingPair()
         // both calls start before either awaits anything
-        const pa = connect({ signaling:sa, polite:politeA })
-        const pb = connect({ signaling:sb, polite:politeB })
+        const pa = connect({ signaling: sa, polite: politeA })
+        const pb = connect({ signaling: sb, polite: politeB })
         const [a, b] = await Promise.all([pa, pb])
         t.ok(await roundTrip(a, b), `${name}: both resolve and carry data`)
         await closeBoth(a, b)
@@ -79,8 +79,8 @@ test('explicit polite on both sides writes no hello', async t => {
     const sa = tap(pa)
     const sb = tap(pb)
     const [a, b] = await Promise.all([
-        connect({ signaling:sa, polite:true }),
-        connect({ signaling:sb, polite:false })
+        connect({ signaling: sa, polite: true }),
+        connect({ signaling: sb, polite: false })
     ])
     t.equal(hellos(sa.written).length, 0, 'a writes no hello')
     t.equal(hellos(sb.written).length, 0, 'b writes no hello')
@@ -92,8 +92,8 @@ test('simultaneous start: each peer writes at most two hellos', async t => {
     const sa = tap(pa)
     const sb = tap(pb)
     const [a, b] = await Promise.all([
-        connect({ signaling:sa }),
-        connect({ signaling:sb })
+        connect({ signaling: sa }),
+        connect({ signaling: sb })
     ])
     t.ok(hellos(sa.written).length <= 2, 'a writes at most two hellos')
     t.ok(hellos(sb.written).length <= 2, 'b writes at most two hellos')
@@ -114,8 +114,8 @@ for (const late of ['a', 'b']) {
         const sa = tap(pa, late === 'a' ? dropFirst : undefined)
         const sb = tap(pb, late === 'b' ? dropFirst : undefined)
         const [a, b] = await Promise.all([
-            connect({ signaling:sa }),
-            connect({ signaling:sb })
+            connect({ signaling: sa }),
+            connect({ signaling: sb })
         ])
         t.ok(dropped, 'a hello was dropped')
         t.ok(await roundTrip(a, b), 'data round-trips both ways')
@@ -130,12 +130,12 @@ test('a hello after open gets no reply', async t => {
     const sa = tap(pa)
     const sb = tap(pb)
     const [a, b] = await Promise.all([
-        connect({ signaling:sa }),
-        connect({ signaling:sb })
+        connect({ signaling: sa }),
+        connect({ signaling: sb })
     ])
     const before = hellos(sa.written).length
-    sa.inject({ type:'hello', nonce:12345 })
-    sa.inject({ type:'hello', nonce:54321, ack:1 })
+    sa.inject({ type: 'hello', nonce: 12345 })
+    sa.inject({ type: 'hello', nonce: 54321, ack: 1 })
 
     // The injected hellos are already queued in the signaling
     // readable, and connect() reads it continuously, so they are

@@ -23,8 +23,8 @@ export interface ChannelPair {
 export function channelPair ():ChannelPair {
     const pcA = new RTCPeerConnection()
     const pcB = new RTCPeerConnection()
-    const a = pcA.createDataChannel('test', { negotiated:true, id:0 })
-    const b = pcB.createDataChannel('test', { negotiated:true, id:0 })
+    const a = pcA.createDataChannel('test', { negotiated: true, id: 0 })
+    const b = pcB.createDataChannel('test', { negotiated: true, id: 0 })
 
     const negotiated = (async () => {
         await pcA.setLocalDescription(await pcA.createOffer())
@@ -73,7 +73,7 @@ function trickle (
             if (host) {
                 await to.addIceCandidate({
                     ...init,
-                    candidate:init.candidate!.replace(host[0], '127.0.0.1')
+                    candidate: init.candidate!.replace(host[0], '127.0.0.1')
                 })
             }
         }).catch(() => {
@@ -85,7 +85,7 @@ function trickle (
 function opened (dc:RTCDataChannel):Promise<void> {
     if (dc.readyState === 'open') return Promise.resolve()
     return new Promise(resolve => {
-        dc.addEventListener('open', () => resolve(), { once:true })
+        dc.addEventListener('open', () => resolve(), { once: true })
     })
 }
 
@@ -113,16 +113,16 @@ export function loopback (s:Signaling):Signaling {
                 const host = line?.match(/\S+\.local/)
                 if (!line || !host) return
                 controller.enqueue({
-                    type:'candidate',
-                    candidate:{
+                    type: 'candidate',
+                    candidate: {
                         ...msg.candidate,
-                        candidate:line.replace(host[0], '127.0.0.1')
+                        candidate: line.replace(host[0], '127.0.0.1')
                     }
                 })
             }
         })
     )
-    return { readable, writable:s.writable }
+    return { readable, writable: s.writable }
 }
 
 /**
@@ -165,7 +165,7 @@ export function tap (s:Signaling, rewrite?:Rewrite):Tapped {
             if (done) controller.close()
             else controller.enqueue(value)
         }
-    }, { highWaterMark:0 })
+    }, { highWaterMark: 0 })
 
     return {
         readable,

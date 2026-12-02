@@ -12,7 +12,7 @@ test('writable.close() delivers a final burst before the remote ends',
         await pair.open
         // A high-water mark this large lets the whole burst sit in the
         // channel's buffer when close() is called.
-        const a = fromDataChannel(pair.a, { highWaterMark:8 * MiB })
+        const a = fromDataChannel(pair.a, { highWaterMark: 8 * MiB })
         const b = fromDataChannel(pair.b)
         const writer = a.writable.getWriter()
         const reader = b.readable.getReader()
@@ -103,8 +103,8 @@ test('after a remote close the readable ends and writes reject',
 test('closing a connect() channel closes its peer connection', async t => {
     const [sa, sb] = signalingPair()
     const [a, b] = await Promise.all([
-        connect({ signaling:sa, polite:true }),
-        connect({ signaling:sb, polite:false })
+        connect({ signaling: sa, polite: true }),
+        connect({ signaling: sb, polite: false })
     ])
 
     a.close()
@@ -152,8 +152,8 @@ test('a failed connect() peer connection errors both streams',
     async t => {
         const [sa, sb] = signalingPair()
         const [a, b] = await Promise.all([
-            connect({ signaling:sa, polite:true }),
-            connect({ signaling:sb, polite:false })
+            connect({ signaling: sa, polite: true }),
+            connect({ signaling: sb, polite: false })
         ])
         const reader = a.readable.getReader()
         const writer = a.writable.getWriter()
@@ -161,8 +161,8 @@ test('a failed connect() peer connection errors both streams',
         // Make the peer connection report a failure, as it would after
         // ICE gives up.
         Object.defineProperty(a.pc, 'connectionState', {
-            configurable:true,
-            get:() => 'failed'
+            configurable: true,
+            get: () => 'failed'
         })
         a.pc.dispatchEvent(new Event('connectionstatechange'))
 
@@ -194,7 +194,7 @@ function recording ():{
             made.push(this)
         }
     }
-    return { PC:Recording, made }
+    return { PC: Recording, made }
 }
 
 test('aborting before the remote answers rejects and closes the pc',
@@ -214,9 +214,9 @@ test('aborting before the remote answers rejects and closes the pc',
         try {
             await connect({
                 signaling,
-                polite:false,
-                signal:controller.signal,
-                RTCPeerConnection:PC
+                polite: false,
+                signal: controller.signal,
+                RTCPeerConnection: PC
             })
             t.fail('connect() should reject')
         } catch (err) {
@@ -242,8 +242,8 @@ test('aborting during the role tie-break rejects with the reason',
         try {
             await connect({
                 signaling,
-                signal:controller.signal,
-                RTCPeerConnection:PC
+                signal: controller.signal,
+                RTCPeerConnection: PC
             })
             t.fail('connect() should reject')
         } catch (err) {
@@ -256,7 +256,7 @@ test('aborting during the role tie-break rejects with the reason',
 test('an AbortSignal.timeout() rejects with a TimeoutError', async t => {
     const [sa] = signalingPair()
     try {
-        await connect({ signaling:sa, signal:AbortSignal.timeout(10) })
+        await connect({ signaling: sa, signal: AbortSignal.timeout(10) })
         t.fail('connect() should reject')
     } catch (err) {
         t.equal((err as Error).name, 'TimeoutError',
@@ -269,9 +269,9 @@ test('an already aborted signal rejects at once', async t => {
     const { PC, made } = recording()
     try {
         await connect({
-            signaling:sa,
-            signal:AbortSignal.abort(new Stop()),
-            RTCPeerConnection:PC
+            signaling: sa,
+            signal: AbortSignal.abort(new Stop()),
+            RTCPeerConnection: PC
         })
         t.fail('connect() should reject')
     } catch (err) {
@@ -284,8 +284,8 @@ test('aborting after open closes the connection', async t => {
     const controller = new AbortController()
     const [sa, sb] = signalingPair()
     const [a, b] = await Promise.all([
-        connect({ signaling:sa, polite:true, signal:controller.signal }),
-        connect({ signaling:sb, polite:false })
+        connect({ signaling: sa, polite: true, signal: controller.signal }),
+        connect({ signaling: sb, polite: false })
     ])
     const reader = b.readable.getReader()
 
@@ -303,8 +303,8 @@ test('after close, the signaling streams are unlocked and open',
     async t => {
         const [sa, sb] = signalingPair()
         const [a, b] = await Promise.all([
-            connect({ signaling:sa, polite:true }),
-            connect({ signaling:sb, polite:false })
+            connect({ signaling: sa, polite: true }),
+            connect({ signaling: sb, polite: false })
         ])
         a.close()
         await Promise.all([a.closed, b.closed])
@@ -317,7 +317,7 @@ test('after close, the signaling streams are unlocked and open',
         // Fresh locks still carry messages, so nothing was closed.
         const writer = sa.writable.getWriter()
         const reader = sb.readable.getReader()
-        const msg = { type:'hello' as const, nonce:42 }
+        const msg = { type: 'hello' as const, nonce: 42 }
         await writer.write(msg)
         let got = await reader.read()
         // skip anything left over from the connection
@@ -333,9 +333,9 @@ test('after an abort, the signaling streams are unlocked', async t => {
     const [sa] = signalingPair()
     const controller = new AbortController()
     const connecting = connect({
-        signaling:sa,
-        polite:false,
-        signal:controller.signal
+        signaling: sa,
+        polite: false,
+        signal: controller.signal
     })
     controller.abort(new Stop())
     await connecting.catch(() => {})
@@ -343,7 +343,7 @@ test('after an abort, the signaling streams are unlocked', async t => {
     t.equal(sa.readable.locked, false, 'the readable should be unlocked')
     t.equal(sa.writable.locked, false, 'the writable should be unlocked')
     const writer = sa.writable.getWriter()
-    await writer.write({ type:'candidate', candidate:null })
+    await writer.write({ type: 'candidate', candidate: null })
     t.ok(true, 'a fresh writer should still write')
     writer.releaseLock()
 })
@@ -365,7 +365,7 @@ test('fromDataChannel on a closed channel ends right away', async t => {
     const pair = channelPair()
     await pair.open
     const ended = new Promise(resolve => {
-        pair.a.addEventListener('close', resolve, { once:true })
+        pair.a.addEventListener('close', resolve, { once: true })
     })
     pair.b.close()
     await ended

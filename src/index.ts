@@ -90,7 +90,7 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
     // What an abort does depends on how far the connection has got
     let onAbort = () => {}
     const abort = () => onAbort()
-    signal?.addEventListener('abort', abort, { once:true })
+    signal?.addEventListener('abort', abort, { once: true })
     const unlock = () => {
         signal?.removeEventListener('abort', abort)
         try { reader.releaseLock() } catch {}
@@ -162,7 +162,7 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
             // a remote offer was accepted while this one was made
             if (pc.signalingState === 'have-remote-offer') return
             await pc.setLocalDescription(offer)
-            send({ type:'description', description:plain(pc, offer) })
+            send({ type: 'description', description: plain(pc, offer) })
         } catch {
             // a later negotiation recovers
         } finally {
@@ -173,14 +173,14 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
 
     pc.addEventListener('icecandidate', ev => {
         send({
-            type:'candidate',
-            candidate:ev.candidate ? ev.candidate.toJSON() : null
+            type: 'candidate',
+            candidate: ev.candidate ? ev.candidate.toJSON() : null
         })
     })
 
     const dc = pc.createDataChannel(label, {
         ...channelOpts,
-        negotiated:true,
+        negotiated: true,
         id
     })
     if (!polite) negotiate(true)
@@ -215,14 +215,14 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
         if (description.type === 'offer') {
             const answer = await pc.createAnswer()
             await pc.setLocalDescription(answer)
-            send({ type:'description', description:plain(pc, answer) })
+            send({ type: 'description', description: plain(pc, answer) })
         }
     }
 
     ;(async () => {
         while (true) {
             const { done, value } = early.length ?
-                { done:false as const, value:early.shift()! } :
+                { done: false as const, value: early.shift()! } :
                 await reader.read()
             if (done) return
             try {
@@ -239,7 +239,7 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
         pc.close()
         unlock()
     }
-    dc.addEventListener('close', release, { once:true })
+    dc.addEventListener('close', release, { once: true })
 
     let failedBeforeOpen = () => {}
     try {
@@ -256,10 +256,10 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
             }
             pc.addEventListener('connectionstatechange', failedBeforeOpen)
             if (dc.readyState === 'open') return resolve()
-            dc.addEventListener('open', () => resolve(), { once:true })
+            dc.addEventListener('open', () => resolve(), { once: true })
             dc.addEventListener('close', () => {
                 reject(new Error('The data channel closed before it opened'))
-            }, { once:true })
+            }, { once: true })
         })
     } finally {
         pc.removeEventListener('connectionstatechange', failedBeforeOpen)
@@ -269,10 +269,10 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
     // Made after open, because `pc.sctp` is null until the transport is
     // up. Messages arrive in later tasks, so none are missed.
     const { stream, fail } = wrap(dc, {
-        highWaterMark:opts.highWaterMark,
-        bufferedAmountLowThreshold:opts.bufferedAmountLowThreshold,
-        maxQueued:opts.maxQueued,
-        maxMessageSize:pc.sctp?.maxMessageSize
+        highWaterMark: opts.highWaterMark,
+        bufferedAmountLowThreshold: opts.bufferedAmountLowThreshold,
+        maxQueued: opts.maxQueued,
+        maxMessageSize: pc.sctp?.maxMessageSize
     })
     pc.addEventListener('connectionstatechange', () => {
         if (pc.connectionState !== 'failed') return
@@ -342,11 +342,11 @@ function wrap (
         settle(err)
         writeController?.error(err)
     }
-    dc.addEventListener('close', () => settle(), { once:true })
+    dc.addEventListener('close', () => settle(), { once: true })
     dc.addEventListener('error', ev => {
         fail((ev as RTCErrorEvent).error ??
             new Error('The data channel errored'))
-    }, { once:true })
+    }, { once: true })
     // a closed channel fires no more events
     if (dc.readyState === 'closed') settle()
 
@@ -385,7 +385,7 @@ function wrap (
         }
     }, maxQueued === undefined ?
         undefined :
-        new CountQueuingStrategy({ highWaterMark:maxQueued }))
+        new CountQueuingStrategy({ highWaterMark: maxQueued }))
 
     const writable = new WritableStream<Outgoing>({
         start (controller) {
@@ -411,18 +411,18 @@ function wrap (
         abort () {
             dc.close()
         }
-    }, { highWaterMark, size:byteLength })
+    }, { highWaterMark, size: byteLength })
 
     if (maxMessageSize !== undefined) {
         rejectOversized(writable, maxMessageSize)
     }
 
     return {
-        stream:{
+        stream: {
             readable,
             writable,
             closed,
-            channel:dc,
+            channel: dc,
             close () {
                 dc.close()
             }
@@ -455,8 +455,8 @@ function opened (dc:RTCDataChannel):Promise<void> {
                 'InvalidStateError'
             ))
         }
-        dc.addEventListener('open', onOpen, { once:true })
-        dc.addEventListener('close', onClose, { once:true })
+        dc.addEventListener('open', onOpen, { once: true })
+        dc.addEventListener('close', onClose, { once: true })
     })
 }
 
@@ -665,10 +665,10 @@ async function chooseRole (
     early:SignalMessage[]
 ):Promise<boolean> {
     let nonce = randomNonce()
-    send({ type:'hello', nonce })
+    send({ type: 'hello', nonce })
 
     while (true) {
-        const { done, value:msg } = await reader.read()
+        const { done, value: msg } = await reader.read()
         if (done) {
             throw new Error('Signaling ended before roles were chosen')
         }
@@ -678,11 +678,11 @@ async function chooseRole (
         }
         if (msg.nonce === nonce) {
             nonce = randomNonce()
-            send({ type:'hello', nonce })
+            send({ type: 'hello', nonce })
             continue
         }
         if (msg.ack !== nonce) {
-            send({ type:'hello', nonce, ack:msg.nonce })
+            send({ type: 'hello', nonce, ack: msg.nonce })
         }
         return nonce < msg.nonce
     }
@@ -702,9 +702,9 @@ function plain (
 ):RTCSessionDescriptionInit {
     const local = pc.localDescription
     if (local?.sdp && local.type === fallback.type) {
-        return { type:local.type, sdp:local.sdp }
+        return { type: local.type, sdp: local.sdp }
     }
-    return { type:fallback.type, sdp:fallback.sdp }
+    return { type: fallback.type, sdp: fallback.sdp }
 }
 
 function checkLimit (max:number):void {

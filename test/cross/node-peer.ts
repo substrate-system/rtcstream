@@ -15,7 +15,7 @@ declare const process:{ exit(code:number):never }
 let ok = false
 const ws = new WebSocket(RELAY_URL + '/peer')
 try {
-    const conn = await connect({ signaling:loopback(fromWebSocket(ws)) })
+    const conn = await connect({ signaling: loopback(fromWebSocket(ws)) })
     const reader = conn.readable.getReader()
     const writer = conn.writable.getWriter()
     await writer.write('from node')
