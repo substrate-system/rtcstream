@@ -1,7 +1,10 @@
-import { render } from 'preact'
+import { render, type FunctionComponent } from 'preact'
+import { useRef } from 'preact/hooks'
 import { html } from 'htm/preact'
-import { signal, batch } from '@preact/signals'
+import { signal, batch, type Signal } from '@preact/signals'
 import { S } from '@substrate-system/stream'
+import { SubstrateInput } from '@substrate-system/input'
+import { SubstrateButton } from '@substrate-system/button'
 import { connect, type Connection, type Outgoing } from '../src/index.js'
 import {
     type SignalMessage,
@@ -10,7 +13,12 @@ import {
 } from '../src/signaling.js'
 import { chunk } from '../src/util.js'
 import { type Frame, CHUNK_SIZE, decode, encode, frame } from './protocol.js'
-import { type Entry, type Status, Example } from './components.js'
+import {
+    type Entry,
+    type Status,
+    StatusLine,
+    EntryView
+} from './components.js'
 import './style.css'
 
 interface Incoming {
@@ -21,6 +29,7 @@ interface Incoming {
     done:number;
 }
 
+// room = URI fragment (after the `#`)
 const room = decodeURIComponent(location.hash.slice(1)) || 'default'
 const status = signal<Status>('waiting')
 const errorText = signal<string|null>(null)
@@ -38,13 +47,13 @@ const RETRY_MS = 2000
 // the most time to wait before rejoining after a restart
 const RESTART_MS = 1000
 
-addEventListener('hashchange', () => location.reload())
-addEventListener('pagehide', () => {
+window.addEventListener('hashchange', () => location.reload())
+window.addEventListener('pagehide', () => {
     leaving = true
     attempt?.abort()
 })
 // a page restored from the back-forward cache starts over
-addEventListener('pageshow', ev => {
+window.addEventListener('pageshow', ev => {
     if (ev.persisted) location.reload()
 })
 
@@ -54,6 +63,99 @@ import.meta.hot?.dispose(() => {
     leaving = true
     attempt?.abort()
 })
+
+export interface ExampleProps {
+    room:string;
+    status:Signal<Status>;
+    errorText:Signal<string|null>;
+    entries:Signal<Entry[]>;
+    sendChat:(text:string) => void;
+    sendFile:(file:File) => void;
+}
+
+export const Example:FunctionComponent<ExampleProps> = function ({
+    room,
+    status,
+    errorText,
+    entries,
+    sendChat,
+    sendFile
+}) {
+    const open = status.value === 'open'
+    const fileInput = useRef<HTMLInputElement>(null)
+
+    function onChat (ev:SubmitEvent) {
+        ev.preventDefault()
+        const form = ev.target as HTMLFormElement
+        const input = form.elements.namedItem('text') as HTMLInputElement
+        const text = input.value.trim()
+        if (!text) return
+        input.value = ''
+        sendChat(text)
+    }
+
+    function onFile (ev:Event) {
+        const input = ev.target as HTMLInputElement
+        const file = input.files?.[0]
+        input.value = ''
+        if (file) sendFile(file)
+    }
+
+    // Preact renders the inner markup of the substrate elements, and the
+    // elements adopt it. `disabled` goes on the inner `<button>`, because
+    // `substrate-button` does not copy a host `disabled` that was set
+    // before the button was appended.
+    return html`<div class="demo">
+        <header>
+            <h1>rtcstream</h1>
+            <p>
+                Chat and send files between two tabs over a WebRTC data
+                channel. The tabs find each other through a
+                BroadcastChannel, so no server is involved.
+            </p>
+            <p>
+                Room: <code>${room}</code>. The room is the URL hash.
+                A room holds two tabs. Use a different hash, for example
+                <code>#my-room</code>, to start another room.
+            </p>
+            <${StatusLine} status=${status} errorText=${errorText} />
+        </header>
+
+        <ul class="messages">
+            ${entries.value.map(e => html`
+                <${EntryView} key=${e.key} entry=${e} />
+            `)}
+        </ul>
+
+        <form class="chat" onSubmit=${onChat}>
+            <${SubstrateInput.TAG} name="text" disabled=${!open}>
+                <div class="substrate input text">
+                    <input id="chat-text" autocomplete="off"
+                        placeholder="Message" aria-label="Message" />
+                </div>
+            <//>
+            <${SubstrateButton.TAG}>
+                <button class="substrate-button btn" type="submit"
+                    disabled=${!open}
+                >
+                    <span class="btn-content">Send</span>
+                </button>
+            <//>
+        </form>
+
+        <div class="file">
+            <${SubstrateButton.TAG}>
+                <button class="substrate-button btn" type="button"
+                    disabled=${!open}
+                    onClick=${() => fileInput.current?.click()}
+                >
+                    <span class="btn-content">Send a file</span>
+                </button>
+            <//>
+            <input type="file" hidden ref=${fileInput} onChange=${onFile} />
+        </div>
+    </div>`
+}
 
 render(html`<${Example}
     room=${room}
@@ -94,6 +196,7 @@ async function run () {
         const bc = new BroadcastChannel('rtcstream:' + room)
         const current = attempt = new AbortController()
         let opened = false
+
         try {
             conn = await connect({
                 signaling:loopback(fromBroadcastChannel(bc, {
@@ -112,6 +215,7 @@ async function run () {
                 status.value = 'open'
                 errorText.value = null
             })
+
             await Promise.allSettled([receive(conn), conn.closed])
         } catch (err) {
             if (!current.signal.aborted) {
@@ -134,6 +238,7 @@ async function run () {
             conn = null
             writer = null
         }
+
         status.value = 'waiting'
     }
 }
