@@ -58,6 +58,10 @@ shares one copy of `index`. `npm run test:cjs` checks this against
   `test:firefox` and `test:webkit` fail locally. Firefox passes on
   Linux (CI).
 - Do not sleep in tests. Wait on stream reads and promises.
+- Node's `AbortSignal.timeout()` timer is unref'd, and `pair()` holds
+  no handle. A test that waits only on such a timer must hold the
+  event loop open (a ref'd `setTimeout`, cleared in `finally`), or
+  Node may exit 0 mid-test and `tap-strict` fails the run.
 - Tests for one module can live in their own file (for example
   `test/chunk.ts`). Import it from `test/index.ts` above the `all done`
   test so it runs in every suite. Property-style tests use a seeded
