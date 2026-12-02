@@ -105,14 +105,20 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
     // starts
     const early:SignalMessage[] = []
     let polite:boolean
+    // The nonce the remote peer settled roles with. Undefined when the
+    // caller chose roles, so no restart is detected.
+    let remoteNonce:number|undefined
     try {
-        polite = opts.polite ?? await new Promise<boolean>((
-            resolve,
-            reject
-        ) => {
-            onAbort = () => reject(signal!.reason)
-            chooseRole(reader, send, early).then(resolve, reject)
-        })
+        if (opts.polite !== undefined) {
+            polite = opts.polite
+        } else {
+            const role = await new Promise<Role>((resolve, reject) => {
+                onAbort = () => reject(signal!.reason)
+                chooseRole(reader, send, early).then(resolve, reject)
+            })
+            polite = role.polite
+            remoteNonce = role.remoteNonce
+        }
     } catch (err) {
         // releasing the reader also ends a pending read in chooseRole
         unlock()
@@ -219,12 +225,22 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
         }
     }
 
+    // A hello with a new nonce before open means the remote peer
+    // restarted (ADR-009). Replaced once the channel opens.
+    let onRestart = () => {}
+
     ;(async () => {
         while (true) {
             const { done, value } = early.length ?
                 { done: false as const, value: early.shift()! } :
                 await reader.read()
             if (done) return
+            if (value.type === 'hello') {
+                if (remoteNonce !== undefined && value.nonce !== remoteNonce) {
+                    onRestart()
+                }
+                continue
+            }
             try {
                 await onSignal(value)
             } catch {
@@ -250,6 +266,7 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
                 release()
             }
             onAbort = () => stop(signal!.reason)
+            onRestart = () => stop(peerRestartError())
             failedBeforeOpen = () => {
                 if (pc.connectionState !== 'failed') return
                 stop(new Error('The peer connection failed'))
@@ -265,6 +282,7 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
         pc.removeEventListener('connectionstatechange', failedBeforeOpen)
     }
     onAbort = () => dc.close()
+    onRestart = () => {}
 
     // Made after open, because `pc.sctp` is null until the transport is
     // up. Messages arrive in later tasks, so none are missed.
@@ -654,16 +672,22 @@ export interface Connection extends DataChannelStream {
     pc:RTCPeerConnection;
 }
 
+interface Role {
+    polite:boolean;
+    /** The nonce the remote peer settled roles with. */
+    remoteNonce:number;
+}
+
 /**
  * Pick this peer's role with the acknowledged nonce tie-break
- * (ADR-004). Resolves `true` if this peer is polite. Messages other
- * than `hello` that arrive first are pushed to `early`.
+ * (ADR-004). Messages other than `hello` that arrive first are pushed
+ * to `early`.
  */
 async function chooseRole (
     reader:ReadableStreamDefaultReader<SignalMessage>,
     send:(msg:SignalMessage) => void,
     early:SignalMessage[]
-):Promise<boolean> {
+):Promise<Role> {
     let nonce = randomNonce()
     send({ type: 'hello', nonce })
 
@@ -684,7 +708,7 @@ async function chooseRole (
         if (msg.ack !== nonce) {
             send({ type: 'hello', nonce, ack: msg.nonce })
         }
-        return nonce < msg.nonce
+        return { polite: nonce < msg.nonce, remoteNonce: msg.nonce }
     }
 }
 
@@ -705,6 +729,13 @@ function plain (
         return { type: local.type, sdp: local.sdp }
     }
     return { type: fallback.type, sdp: fallback.sdp }
+}
+
+function peerRestartError ():Error {
+    const err = new Error('The remote peer restarted before the ' +
+        'connection opened. Call connect() again.')
+    err.name = 'PeerRestartError'
+    return err
 }
 
 function checkLimit (max:number):void {
