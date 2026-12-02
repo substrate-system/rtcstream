@@ -33,6 +33,12 @@ check('the /signaling CJS entry has no fromBroadcastChannel', () => {
         !('fromBroadcastChannel' in signaling)
 })
 
+check('the /files CJS entry loads without require(esm)', () => {
+    const files = require('@substrate-system/rtcstream/files')
+    return typeof files.sendFile === 'function' &&
+        typeof files.receiveFiles === 'function'
+})
+
 console.log('TAP version 13')
 results.forEach(([ok, name, err], i) => {
     console.log(`${ok ? 'ok' : 'not ok'} ${i + 1} ${name}`)

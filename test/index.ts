@@ -17,6 +17,7 @@ import './roles.js'
 import './adapters.js'
 import './lifecycle.js'
 import './limit.js'
+import './files.js'
 
 test('a string round-trips as an identical string', async t => {
     const pair = channelPair()

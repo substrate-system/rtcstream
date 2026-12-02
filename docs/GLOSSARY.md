@@ -16,6 +16,15 @@ term. Mechanics live in the [ADRs](adr/INDEX.md) and the
   `bufferedAmount` plus the next chunk is above `highWaterMark`.
 - **Receive queue** -- Incoming messages that the readable has not yet
   delivered. Unbounded unless `maxQueued` is set.
+- **File transfer** -- One `Blob` or `File` sent by `sendFile` from
+  the `/files` subpath: a start control message, binary frames tagged
+  with a transfer id, then an end (or abort) control message. Transfer
+  ids are unique per writer, so transfers through one writer can
+  interleave with each other and with app messages.
+- **File event** -- An object that `receiveFiles()` emits for a file
+  transfer, next to the app messages it passes through: `file` (a
+  transfer started), `progress`, `complete` (with the `Blob`), or
+  `error` (the file will not finish).
 
 ## Signaling and negotiation
 
@@ -49,6 +58,10 @@ term. Mechanics live in the [ADRs](adr/INDEX.md) and the
   machine that cannot resolve its own mDNS name. `fromBroadcastChannel`
   adds one after each `.local` candidate it reads, unless `loopback` is
   false.
+- **Peer restart** -- The other peer starting over (for example, its
+  tab reloads) after the nonce tie-break settled roles and before the
+  channel opened. It shows as a `hello` with a new nonce, and
+  `connect()` rejects with `PeerRestartError`.
 - **Pre-negotiated channel** -- A data channel that both peers create
   with `negotiated: true` and an agreed `id`, instead of one peer
   receiving it through `ondatachannel`.

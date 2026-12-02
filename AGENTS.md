@@ -91,6 +91,15 @@ shares one copy of `index`. `npm run test:cjs` checks this against
   rewrite or drop writes, and can inject messages into the readable.
   `connect()` runs the `hello` tie-break before it creates the peer
   connection, so nothing but `hello` is written until roles settle.
+  So a side's first written `description` proves its roles are settled
+  and it has not opened: inject there to hit the window before open
+  (see `test/roles.ts`). Drop every non-`hello` write to keep both
+  sides from ever opening. To observe the peer connection of a
+  `connect()` that rejects, pass a recording subclass of `#rtc`'s
+  `RTCPeerConnection` as the `RTCPeerConnection` option.
+- To run one test file alone, bundle a scratch entry that imports it
+  and ends with an `all done` test calling `finish()` from `#rtc`
+  (`test.only` works too). Delete the scratch entry afterwards.
 - A broken signaling protocol that ping-pongs through `pair()` runs on
   microtasks only, so it starves the event loop and the Node watchdog
   never fires. Run such experiments under `timeout`.
@@ -160,6 +169,23 @@ shares one copy of `index`. `npm run test:cjs` checks this against
 - `connect({signal})` keeps one `abort` listener whose action
   (`onAbort`) changes per phase: tie-break, waiting for open, open.
   `unlock()` removes it along with the signaling locks.
+## Files (`src/files.ts`)
+
+- `/files` imports only types from the main entry, so it adds no
+  runtime import. Its wire format is internal, but both peers must run
+  compatible versions; the README's "Wire format" section describes it.
+- Tests in `test/files.ts` mostly run without WebRTC: `sendFile` writes
+  into an in-memory `TransformStream` whose readable goes through
+  `receiveFiles()`. Read the output concurrently with sending, or the
+  writer stalls on backpressure.
+- To drive a misbehaving sender through the public API, pass a `Blob`
+  subclass whose `size` is smaller than its bytes (`ShortBlob`).
+- A failed file usually fails again later by another path (size
+  mismatch at `end`, unfinished at flush), so a test that only checks
+  for an `error` event can pass with the code under test removed.
+  Also assert when the error arrives (before the next app message, or
+  no `progress` past the declared size).
+
 ## Relay Worker (`relay/`)
 
 - `relay/` is a Cloudflare Worker for the demo's signaling: one
