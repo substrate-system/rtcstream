@@ -481,14 +481,35 @@ entry and `/signaling` never import this module.
 
 #### `fromBroadcastChannel(bc, opts?)`
 
-Takes the same options as the other adapters. Structured clone, so
-`encode` and `decode` default to identity. Every other
-`BroadcastChannel` with the same name gets what this one posts, so use
-one name per pair of peers.
+Takes the same options as the other adapters, plus `loopback`.
+Structured clone, so `encode` and `decode` default to identity. Every
+other `BroadcastChannel` with the same name gets what this one posts,
+so use one name per pair of peers.
 
 ```js
 const bc = new BroadcastChannel('room-1')
 const conn = await connect({ signaling: fromBroadcastChannel(bc) })
+```
+
+```ts
+interface BroadcastChannelOptions<T = unknown> extends AdapterOptions<T> {
+    loopback?:boolean;  // default true
+}
+```
+
+**Loopback candidates.** A `BroadcastChannel` peer is always on the
+same machine, and some machines (headless Chromium on macOS, and some
+desktop browsers) cannot resolve their own mDNS `.local` host names. So
+by default, each incoming `candidate` message whose candidate line has
+a `.local` host is followed by a copy with that host replaced by
+`127.0.0.1`. The copy is made after `decode` and `filter`, so a message
+that `filter` drops gets no copy. Other messages, `null` candidates and
+candidates without a `.local` host pass through as they are.
+
+If your app rewrites candidates itself, turn the copy off:
+
+```js
+const signaling = fromBroadcastChannel(bc, { loopback: false })
 ```
 
 ## Utility

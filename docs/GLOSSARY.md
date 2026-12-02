@@ -44,6 +44,11 @@ term. Mechanics live in the [ADRs](adr/INDEX.md) and the
   peer that starts late still learns the other's nonce.
 - **Ack** -- The `ack` field of a `hello`: the remote nonce the sender
   has seen.
+- **Loopback candidate** -- A copy of an ICE candidate whose mDNS
+  `.local` host is replaced by `127.0.0.1`, for a peer on the same
+  machine that cannot resolve its own mDNS name. `fromBroadcastChannel`
+  adds one after each `.local` candidate it reads, unless `loopback` is
+  false.
 - **Pre-negotiated channel** -- A data channel that both peers create
   with `negotiated: true` and an agreed `id`, instead of one peer
   receiving it through `ondatachannel`.
