@@ -23,3 +23,6 @@ Started: 2026-12-02T19:20:14.265Z
   exit: 0
   completed: 2026-12-02T19:36:34.615Z
 - [ ] 06-deploy-and-verify.md
+  relay deployed: https://rtcstream-relay.nichoth.workers.dev
+  remaining: configure or repair TURN, set the Pages relay variable,
+  deploy Pages, and verify the production demo on two networks
