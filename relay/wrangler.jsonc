@@ -1,0 +1,27 @@
+// The relay: a Worker that joins WebSocket peers in a room. See
+// `src/index.ts`.
+{
+    "$schema": "../node_modules/wrangler/config-schema.json",
+    "name": "rtcstream-relay",
+    "main": "src/index.ts",
+    "compatibility_date": "2026-11-01",
+    "durable_objects": {
+        "bindings": [
+            { "name": "ROOMS", "class_name": "Room" }
+        ]
+    },
+    "migrations": [
+        { "tag": "v1", "new_sqlite_classes": ["Room"] }
+    ],
+    "vars": {
+        // Comma-separated. The GitHub Pages origin, then the Vite dev
+        // server's origins (`npm start` serves on 8888; 5173 is Vite's
+        // default port).
+        // Secrets, set with `wrangler secret put` (see README.md):
+        // TURN_KEY_ID and TURN_API_TOKEN. Without them, /ice-servers
+        // returns STUN only. TURN_API (optional) overrides the TURN
+        // credentials API base URL; tests point it at a stub.
+        "ALLOWED_ORIGINS": "https://substrate-system.github.io,http://localhost:8888,http://127.0.0.1:8888,http://localhost:5173,http://127.0.0.1:5173",
+        "TURN_KEY_ID": "5e731af23eaf16e7e1e745f9dc3d473e"
+    }
+}

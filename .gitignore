@@ -5,4 +5,9 @@ test/*.js
 dist
 .env
 public
-docs
+.agents
+.claude
+WIP.md
+.dev.vars
+.wrangler/
+.dev.vars

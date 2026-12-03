@@ -1,7 +1,7 @@
 {
-  "private": true,
-  "type": "module",
+  "name": "@substrate-system/rtcstream",
   "version": "0.0.0",
+  "description": "WebRTC data channels as web streams",
   "main": "dist/index.js",
   "files": [
     "./dist/*"
@@ -24,26 +24,48 @@
   },
   "scripts": {
     "lint": "eslint \"./**/*.{ts,js}\"",
-    "test": "npm run build && esbuild ./test/index.ts --bundle | tapout",
-    "build-cjs": "esbuild src/*.ts --format=cjs --keep-names --tsconfig=tsconfig.build.json --outdir=./dist --out-extension:.js=.cjs --sourcemap",
-    "build-cjs:min": "esbuild src/*.ts --format=cjs --minify --keep-names --tsconfig=tsconfig.build.json --outdir=./dist --out-extension:.js=.min.cjs --sourcemap",
+    "test": "npm run build && npm run test:bundle && npm run test:cjs && npm run test:node && npm run test:browser && npm run test:cross && npm run test:relay",
+    "test:bundle": "node ./test/bundle.mjs | node ./test/tap-strict.mjs",
+    "build-cjs": "node ./scripts/build-cjs.mjs",
+    "build-cjs:min": "node ./scripts/build-cjs.mjs --minify",
     "build-esm": "esbuild src/*.ts --format=esm --metafile=dist/meta.json --keep-names --tsconfig=tsconfig.build.json --outdir=./dist --sourcemap && tsc --emitDeclarationOnly --project tsconfig.build.json --outDir dist",
-    "build-esm:min": "esbuild ./src/*.ts --format=esm --keep-names --bundle --tsconfig=tsconfig.build.json --minify --out-extension:.js=.min.js --outdir=./dist --sourcemap",
-    "build-example": "mkdir -p ./public && rm -rf ./public/* && VITE_DEBUG_MODE=staging vite --mode staging --base=\"/repo-name\" build",
-    "build-docs": "typedoc ./src/index.ts",
+    "build-esm:min": "esbuild ./src/*.ts --format=esm --keep-names --bundle --external:node-datachannel --tsconfig=tsconfig.build.json --minify --out-extension:.js=.min.js --outdir=./dist --sourcemap",
+    "build-example": "mkdir -p ./public && rm -rf ./public/* && VITE_DEBUG_MODE=staging vite --mode staging --base=\"/rtcstream/\" build",
     "build": "mkdir -p ./dist && rm -rf ./dist/* && npm run build-cjs && npm run build-esm && npm run build-esm:min && npm run build-cjs:min",
-    "start": "vite",
+    "start": "node ./scripts/start.mjs",
     "toc": "markdown-toc --maxdepth 3 -i README.md",
     "preversion": "npm run lint",
     "version": "npm run toc && auto-changelog -p --template keepachangelog --breaking-pattern 'BREAKING CHANGE:' && git add CHANGELOG.md README.md",
     "postversion": "git push --follow-tags && npm publish",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "test:cjs": "node --no-experimental-require-module ./test/cjs.cjs | node ./test/tap-strict.mjs",
+    "test:node": "esbuild ./test/index.ts --bundle --platform=node --format=esm --packages=external | node --input-type=module | node ./test/tap-strict.mjs",
+    "test:browser": "esbuild ./test/index.ts --bundle | tapout -b chromium -t 60000 | node ./test/tap-strict.mjs",
+    "test:firefox": "esbuild ./test/index.ts --bundle | tapout -b firefox -t 60000 | node ./test/tap-strict.mjs",
+    "test:webkit": "esbuild ./test/index.ts --bundle | tapout -b webkit -t 60000 | node ./test/tap-strict.mjs",
+    "test:cross": "node ./test/cross/run.mjs | node ./test/tap-strict.mjs",
+    "test:relay": "node ./test/relay/run.mjs | node ./test/tap-strict.mjs",
+    "deploy:relay": "wrangler deploy --config ./relay/wrangler.jsonc"
+  },
+  "peerDependencies": {
+    "node-datachannel": "^0.33.7"
+  },
+  "peerDependenciesMeta": {
+    "node-datachannel": {
+      "optional": true
+    }
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
     "@preact/preset-vite": "^2.10.5",
-    "@substrate-system/debug": "^0.9.64",
+    "@preact/signals": "^2.11.4",
+    "@substrate-system/button": "^0.0.56",
+    "@substrate-system/input": "^0.0.33",
+    "@substrate-system/redeye": "^0.1.9",
+    "@substrate-system/stream": "^0.0.9",
     "@substrate-system/tapout": "^0.0.38",
     "@substrate-system/tapzero": "^0.10.15",
+    "@types/node": "^26.6.11",
     "auto-changelog": "^2.4.0",
     "browserslist": "^4.28.1",
     "esbuild": "^0.27.0",
@@ -52,16 +74,45 @@
     "lightningcss": "^1.30.2",
     "markdown-toc": "^1.2.0",
     "newneostandard": "^0.14.1",
+    "node-datachannel": "^0.33.7",
     "preact": "^10.29.3",
     "tap-spec": "^5.0.0",
-    "typedoc": "^0.28.9",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.62.0",
-    "vite": "^8.1.0"
+    "vite": "^8.1.0",
+    "wrangler": "^4.170.0",
+    "ws": "^8.23.1"
   },
   "author": "nichoth <nichoth@nichoth.com> (https://nichoth.com)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/substrate-system/rtcstream.git"
+  },
+  "homepage": "https://github.com/substrate-system/rtcstream#readme",
+  "bugs": {
+    "url": "https://github.com/substrate-system/rtcstream/issues"
+  },
   "license": "SEE LICENSE IN LICENSE",
-  "dependencies": {
-    "@substrate-system/stream": "^0.0.9"
-  }
+  "imports": {
+    "#rtc": {
+      "node": "./test/rtc/node.ts",
+      "default": "./test/rtc/browser.ts"
+    }
+  },
+  "allowScripts": {
+    "esbuild": true
+  },
+  "keywords": [
+    "webrtc",
+    "rtcdatachannel",
+    "datachannel",
+    "streams",
+    "web-streams",
+    "peer-to-peer",
+    "p2p",
+    "signaling",
+    "perfect-negotiation",
+    "node-datachannel"
+  ],
+  "type": "module"
 }

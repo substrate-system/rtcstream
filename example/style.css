@@ -1,0 +1,66 @@
+@import '@substrate-system/button/css';
+@import '@substrate-system/input/css';
+
+.demo {
+    max-width: 40rem;
+    margin: 0 auto;
+    padding: 1rem;
+    font-family: system-ui, sans-serif;
+    font-size: 1rem;
+    line-height: 1.5;
+
+    & .status {
+        font-weight: bold;
+
+        &.open {
+            color: green;
+        }
+
+        &.error {
+            color: firebrick;
+        }
+    }
+
+    & .messages {
+        list-style: none;
+        padding: 0;
+        min-height: 8rem;
+        border: 1px solid gray;
+        padding: 0.5rem;
+
+        & li {
+            margin: 0.25rem 0;
+        }
+
+        & .me {
+            text-align: right;
+        }
+    }
+
+    & .chat {
+        display: flex;
+        gap: 0.5rem;
+
+        & substrate-input {
+            flex: 1;
+
+            & input {
+                font-size: 1rem;
+            }
+
+            /* match the disabled substrate-button */
+            &.disabled input {
+                opacity: 0.4;
+                cursor: not-allowed;
+            }
+        }
+
+        & substrate-button button {
+            height: 100%;
+        }
+    }
+
+    & .file {
+        margin-top: 1rem;
+    }
+}
