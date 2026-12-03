@@ -2,8 +2,8 @@
  * The relay: a Cloudflare Worker that introduces two WebRTC peers. A
  * WebSocket upgrade on `/<room>` joins that room. Every text message
  * from one socket is forwarded unchanged to the other sockets in the
- * room, never back to the sender. The relay does not parse or rewrite
- * messages, so peers use the stock `fromWebSocket` adapter.
+ * room. The relay does not parse or rewrite messages, so peers use the
+ * stock `fromWebSocket` adapter.
  *
  * Each room is one Durable Object, addressed by name. It uses the
  * WebSocket Hibernation API, so an idle room costs nothing.
