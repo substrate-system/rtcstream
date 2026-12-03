@@ -1,20 +1,7 @@
 {
   "name": "@substrate-system/rtcstream",
-  "description": "WebRTC data channels as web streams",
-  "keywords": [
-    "webrtc",
-    "rtcdatachannel",
-    "datachannel",
-    "streams",
-    "web-streams",
-    "peer-to-peer",
-    "p2p",
-    "signaling",
-    "perfect-negotiation",
-    "node-datachannel"
-  ],
-  "type": "module",
   "version": "0.0.0",
+  "description": "WebRTC data channels as web streams",
   "main": "dist/index.js",
   "files": [
     "./dist/*"
@@ -114,5 +101,18 @@
   },
   "allowScripts": {
     "esbuild": true
-  }
+  },
+  "keywords": [
+    "webrtc",
+    "rtcdatachannel",
+    "datachannel",
+    "streams",
+    "web-streams",
+    "peer-to-peer",
+    "p2p",
+    "signaling",
+    "perfect-negotiation",
+    "node-datachannel"
+  ],
+  "type": "module"
 }
