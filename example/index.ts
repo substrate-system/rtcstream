@@ -4,29 +4,14 @@ import { html } from 'htm/preact'
 import { signal, batch, type Signal } from '@preact/signals'
 import { SubstrateInput } from '@substrate-system/input'
 import { SubstrateButton } from '@substrate-system/button'
-import {
-    connect,
-    type Connection,
-    type Incoming,
-    type Outgoing
-} from '../src/index.js'
-import {
-    type SignalMessage,
-    type Signaling,
-    fromWebSocket
-} from '../src/signaling.js'
-import {
-    type FileEvent,
-    sendFile as send,
-    receiveFiles
-} from '../src/files.js'
+import type { Connection, Incoming, Outgoing } from '../src/index.js'
+import { connect } from '../src/index.js'
+import type { SignalMessage, Signaling } from '../src/signaling.js'
+import { fromWebSocket } from '../src/signaling.js'
+import { type FileEvent, sendFile as send, receiveFiles } from '../src/files.js'
 import { CLOSE } from '../relay/src/close-codes.js'
-import {
-    type Entry,
-    type Status,
-    StatusLine,
-    EntryView
-} from './components.js'
+import type { Entry, Status } from './components.js'
+import { StatusLine, EntryView } from './components.js'
 import './style.css'
 
 // room = URI fragment (after the `#`)
@@ -35,21 +20,24 @@ const status = signal<Status>('waiting')
 const errorText = signal<string|null>(null)
 const entries = signal<Entry[]>([])
 
-// aborts the current connection attempt, or the open connection
+// aborts the current connection attempt or the open connection
 let attempt:AbortController|null = null
 let leaving = false
 let writer:WritableStreamDefaultWriter<Outgoing>|null = null
 let nextKey = 0
 
 const RETRY_MS = 2000
-// The relay's base URL. Local dev talks to `wrangler dev` (`npm start`).
-const RELAY_URL = (import.meta.env.VITE_RELAY_URL as string|undefined ||
-    'http://localhost:8787').replace(/\/+$/, '')
+
+// Local dev talks to `wrangler dev` (`npm start`).
+const RELAY_URL = (
+    (import.meta.env.VITE_RELAY_URL as string|undefined) || 'http://localhost:8787'
+).replace(/\/+$/, '')
+
 // The relay's keepalive. It answers with a pong, and a socket that is
 // silent for too long can lose its slot in the room.
 const PING = JSON.stringify({ type: 'ping' })
 const PING_MS = 20_000
-// the most time to wait before rejoining after a restart or a close
+// Max time to wait before rejoining after a restart or a close
 const RESTART_MS = 1000
 
 window.addEventListener('hashchange', () => location.reload())

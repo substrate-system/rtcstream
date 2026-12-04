@@ -1,7 +1,7 @@
 import type { Incoming } from './index.js'
 
 /**
- * Send and receive files over a connection.
+ * Send and receive files.
  *
  * Wire format (both peers must run compatible versions):
  *
@@ -80,17 +80,17 @@ export interface FileErrorEvent {
     reason:Error;
 }
 
-export type FileEvent =
-    FileStartEvent|
-    FileProgressEvent|
-    FileCompleteEvent|
+export type FileEvent = FileStartEvent |
+    FileProgressEvent |
+    FileCompleteEvent |
     FileErrorEvent
 
-/** In stream mode, a new file is arriving, with a stream of its bytes. */
+/** a new file is arriving with a stream of its bytes. */
 export interface FileStreamStartEvent extends FileStartEvent {
     /**
-     * The file's bytes. It closes at the end of the file, and errors if
-     * the file fails. Read it, or the whole connection stalls.
+     * closes at the end of file,
+     * errors if the file fails.
+     * the whole connection stalls if it is not read.
      */
     stream:ReadableStream<Uint8Array>;
 }
@@ -103,9 +103,9 @@ export interface FileStreamCompleteEvent {
 
 /** The file events of stream mode. */
 export type FileStreamEvent =
-    FileStreamStartEvent|
-    FileProgressEvent|
-    FileStreamCompleteEvent|
+    FileStreamStartEvent |
+    FileProgressEvent |
+    FileStreamCompleteEvent |
     FileErrorEvent
 
 type Control =
@@ -125,9 +125,17 @@ const ids = new WeakMap<object, number>()
  * that, the file is complete for the receiver, and `sendFile` resolves
  * once the end message is written.
  */
+
+/**
+ * Send a `Blob` or `File` object.
+ *
+ * @param {FileWriter} writer A writable stream
+ * @param {blob} blob The blob or file to send
+ * @param {SendFileOptions} opts Name, `onProgress` event, and abort signal
+ */
 export async function sendFile (
     writer:FileWriter,
-    blob:Blob,
+    blob:Blob|File,
     opts:SendFileOptions = {}
 ):Promise<void> {
     const { signal, onProgress } = opts
@@ -135,8 +143,8 @@ export async function sendFile (
 
     const id = ids.get(writer) ?? 0
     ids.set(writer, (id + 1) >>> 0)
-    const name = opts.name ??
-        (typeof (blob as File).name === 'string' ? (blob as File).name : '')
+    const name = (opts.name ??
+        (typeof (blob as File).name === 'string' ? (blob as File).name : ''))
 
     try {
         await send(writer, control({
@@ -282,7 +290,7 @@ export function receiveFiles (
     opts?:ReceiveFilesOptions&{ mode?:'blob' }
 ):TransformStream<Incoming, Incoming|FileEvent>
 export function receiveFiles (
-    opts:ReceiveFilesOptions&{ mode:'stream' }
+    opts?:ReceiveFilesOptions&{ mode:'stream' }
 ):TransformStream<Incoming, Incoming|FileStreamEvent>
 export function receiveFiles (
     opts?:ReceiveFilesOptions
@@ -296,18 +304,6 @@ export function receiveFiles (
     const active = new Map<number, Transfer>()
     // Files that already failed: their later traffic is swallowed.
     const failed = new Set<number>()
-
-    function fail (
-        id:number,
-        message:string,
-        controller:TransformStreamDefaultController<Out>
-    ):void {
-        const reason = new Error(message)
-        active.get(id)?.sink?.error(reason)
-        active.delete(id)
-        failed.add(id)
-        controller.enqueue({ type: 'error', id, reason })
-    }
 
     const transformer:Transformer<Incoming, Out> = {
         transform (msg, controller) {
@@ -418,6 +414,19 @@ export function receiveFiles (
             return writer.abort(reason)
         }
     })
+
+    function fail (
+        id:number,
+        message:string,
+        controller:TransformStreamDefaultController<Out>
+    ):void {
+        const reason = new Error(message)
+        active.get(id)?.sink?.error(reason)
+        active.delete(id)
+        failed.add(id)
+        controller.enqueue({ type: 'error', id, reason })
+    }
+
     return { readable: inner.readable, writable }
 }
 

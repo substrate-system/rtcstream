@@ -21,7 +21,7 @@ bundling), and each one becomes a package subpath. Internal modules
 must also live at the top level of `src/`. The main entry must never
 import `node-datachannel`.
 
-The CJS build (`scripts/build-cjs.mjs`) rewrites each relative
+The CJS build rewrites each relative
 `./x.js` import to the sibling `./x.cjs` (or `./x.min.cjs`) and keeps
 it external, so a CJS entry never requires an ESM file and every entry
 shares one copy of `index`. `npm run test:cjs` checks this against
@@ -269,7 +269,7 @@ shares one copy of `index`. `npm run test:cjs` checks this against
   chat entries and updates file entries from file events.
 - The demo signals through the relay (`relay/`). Its base URL is
   `VITE_RELAY_URL` (default `http://localhost:8787`). `npm start`
-  (`scripts/start.mjs`) runs `wrangler dev` and Vite (port 8888)
+  runs `wrangler dev` and Vite (port 8888)
   together; the relay's `ALLOWED_ORIGINS` must list the Vite origin,
   or every socket is refused with a 403. The recursive `join()` makes
   one attempt per call and schedules the next with `setTimeout`. Each
