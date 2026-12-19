@@ -66,8 +66,35 @@ term. Mechanics live in the [ADRs](adr/INDEX.md) and the
   with `negotiated: true` and an agreed `id`, instead of one peer
   receiving it through `ondatachannel`.
 
+## Relay
+
+- **Relay** -- A server that introduces two peers. It forwards each
+  signaling message from one peer in a room, unchanged, to the other,
+  and issues the ICE servers peers should use. It never carries the
+  peers' data. Not a media server.
+- **Room** -- A named meeting place on a relay that holds at most two
+  peers. A message sent in a room reaches the other peer in it, never
+  the sender.
+- **Admission** -- The relay accepting a socket into a room. A socket
+  that opens is not yet admitted; the relay may still refuse it with a
+  close code.
+- **Close code** -- The 4000-range code a relay closes a socket with
+  to say why it refused or removed it (room full, message too large,
+  rate limited, bad room name, stale).
+- **Keepalive** -- The ping a peer sends a relay to keep its slot in a
+  room. A socket silent for too long is stale and may lose its slot to
+  a newcomer.
+
 ## Demo
 
-- **Room** -- In the demo, the name taken from the URL hash. Each room
-  is one WebSocket room on the relay (one Durable Object), and holds
-  two pages.
+- **Demo room** -- The room name taken from the URL hash. Two pages
+  with the same hash meet in the same relay room.
+- **Direct path** -- The two pages' packets travel between them with
+  no server in between, whether on one machine, one network, or across
+  the internet through NAT.
+- **TURN path** -- The two pages' packets travel through a TURN server
+  because no direct path worked. The TURN server is not the relay: the
+  relay never carries the pages' data.
+- **Page** -- One end of a demo connection. Two pages may share a
+  browser, so the demo says "the other page", not "the other
+  browser".

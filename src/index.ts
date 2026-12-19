@@ -61,9 +61,9 @@ const DEFAULT_MAX_PEER_CONNECTIONS = 100
 // are garbage collected. Chromium counts closed ones the same way, and
 // refuses to make more than 500 in one page.
 let peerConnections = 0
-const collected = new FinalizationRegistry<null>(() => {
-    peerConnections--
-})
+// Made on first use, so importing this module (as the relay subpaths
+// do) needs no FinalizationRegistry.
+let collected:FinalizationRegistry<null>|undefined
 
 /**
  * Create a peer connection, negotiate it over `signaling`, and resolve
@@ -91,7 +91,10 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
     let onAbort = () => {}
     const abort = () => onAbort()
     signal?.addEventListener('abort', abort, { once: true })
+    // releasing the reader also rejects a pending read
+    let unlocked = false
     const unlock = () => {
+        unlocked = true
         signal?.removeEventListener('abort', abort)
         try { reader.releaseLock() } catch {}
         try { writer.releaseLock() } catch {}
@@ -137,6 +140,9 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
         throw err
     }
     peerConnections++
+    collected ??= new FinalizationRegistry<null>(() => {
+        peerConnections--
+    })
     collected.register(pc, null)
 
     let makingOffer = false
@@ -228,6 +234,9 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
     // A hello with a new nonce before open means the remote peer
     // restarted (ADR-009). Replaced once the channel opens.
     let onRestart = () => {}
+    // Signaling that errors before open ends the attempt. Replaced once
+    // the channel opens, when signaling is no longer needed.
+    let onSignalError = (_err:unknown) => {}
 
     ;(async () => {
         while (true) {
@@ -247,8 +256,8 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
                 // a bad message does not end negotiation
             }
         }
-    })().catch(() => {
-        // the lock was released
+    })().catch(err => {
+        if (!unlocked) onSignalError(err)
     })
 
     const release = () => {
@@ -267,6 +276,7 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
             }
             onAbort = () => stop(signal!.reason)
             onRestart = () => stop(peerRestartError())
+            onSignalError = stop
             failedBeforeOpen = () => {
                 if (pc.connectionState !== 'failed') return
                 stop(new Error('The peer connection failed'))
@@ -283,6 +293,7 @@ export async function connect (opts:ConnectOptions):Promise<Connection> {
     }
     onAbort = () => dc.close()
     onRestart = () => {}
+    onSignalError = () => {}
 
     // Made after open, because `pc.sctp` is null until the transport is
     // up. Messages arrive in later tasks, so none are missed.

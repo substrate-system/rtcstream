@@ -5,13 +5,27 @@
 import { builtinModules } from 'node:module'
 import { build } from 'esbuild'
 
-const entries = ['src/index.ts', 'src/signaling.ts']
+const entries = [
+    'src/index.ts',
+    'src/signaling.ts',
+    'src/relay/index.ts',
+    'src/relay/cloudflare.ts'
+]
 const forbidden = [
     ['node-datachannel', path => path.includes('node-datachannel')],
     ['the BroadcastChannel module', path => {
         return path.endsWith('src/broadcast-channel.ts')
     }]
 ]
+// The generic relay runs in any page, so it must not carry the
+// platform relay with it.
+const forbiddenIn = {
+    'src/relay/index.ts': [
+        ['the Cloudflare relay', path => {
+            return path.endsWith('src/relay/cloudflare.ts')
+        }]
+    ]
+}
 
 async function inputs (entry) {
     const result = await build({
@@ -32,7 +46,8 @@ console.log('TAP version 13')
 let n = 0
 for (const entry of entries) {
     const paths = await inputs(entry)
-    for (const [name, matches] of forbidden) {
+    const checks = [...forbidden, ...forbiddenIn[entry] ?? []]
+    for (const [name, matches] of checks) {
         const leaked = paths.filter(matches)
         n++
         console.log(leaked.length ?

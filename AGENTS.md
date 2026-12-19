@@ -16,15 +16,18 @@ Single-context layout. See `docs/agents/domain.md`.
 
 ## Source layout
 
-The build compiles each top-level `src/*.ts` file on its own (no
-bundling), and each one becomes a package subpath. Internal modules
-must also live at the top level of `src/`. The main entry must never
-import `node-datachannel`.
+The build compiles each `src/*.ts` and `src/relay/*.ts` file on its
+own (no bundling), and each one becomes a package subpath. Internal
+modules must also live in one of those two folders. A new folder must
+be added to `build-cjs`, `build-esm` and `build-esm:min` in
+`package.json`. A folder's `index.ts` needs its own `exports` entry
+(as `./relay` has); other files resolve through the `./*` wildcard. The
+main entry must never import `node-datachannel`.
 
-The CJS build rewrites each relative
-`./x.js` import to the sibling `./x.cjs` (or `./x.min.cjs`) and keeps
-it external, so a CJS entry never requires an ESM file and every entry
-shares one copy of `index`. `npm run test:cjs` checks this against
+The CJS build rewrites each relative `.js` import (`./x.js`,
+`../x.js`, `./relay/x.js`) to the matching `.cjs` (or `.min.cjs`) file
+and keeps it external, so a CJS entry never requires an ESM file and
+every entry shares one copy of `index`. `npm run test:cjs` checks this against
 `dist` with `--no-experimental-require-module`, as on Node < 20.19.
 
 ## Tests
@@ -114,10 +117,11 @@ shares one copy of `index`. `npm run test:cjs` checks this against
 - `fromBroadcastChannel` lives in `src/broadcast-channel.ts` (the
   `/broadcast-channel` subpath), not in `src/signaling.ts`, because it
   only reaches same-profile tabs and is meant for tests. No other `src`
-  module may import it. `test/bundle.mjs` bundles `src/index.ts` and
-  `src/signaling.ts` and fails if either pulls it (or
-  `node-datachannel`) in. A new subpath also needs a line in
-  `test/cjs.cjs`.
+  module may import it. `test/bundle.mjs` bundles `src/index.ts`,
+  `src/signaling.ts`, `src/relay/index.ts` and `src/relay/cloudflare.ts`
+  and fails if any pulls it (or `node-datachannel`) in. The generic
+  `relay` entry must also not pull in `relay/cloudflare`. A new
+  subpath also needs a line in `test/cjs.cjs`.
 - Adapter tests live in `test/adapters.ts`. Wrap an adapter's pair in
   `loopback()` from `test/helpers.ts` before passing it to `connect()`
   (the mDNS loopback copy). `fromBroadcastChannel` adds that copy
@@ -169,6 +173,25 @@ shares one copy of `index`. `npm run test:cjs` checks this against
 - `connect({signal})` keeps one `abort` listener whose action
   (`onAbort`) changes per phase: tie-break, waiting for open, open.
   `unlock()` removes it along with the signaling locks.
+## Relay client (`src/relay/index.ts`)
+
+- `relaySignaling` hands `fromWebSocket` a facade socket. The facade
+  takes `pong` off before the caller's `decode`, and reports `CLOSED`
+  once the session is over, so a reconnecting socket sends nothing.
+- `fromWebSocket` spreads its options over its JSON defaults, so an
+  `encode: undefined` key replaces the default. Pass the caller's
+  options object through; do not rebuild it key by key.
+- `/relay` and `/relay/cloudflare` load the main entry, so
+  `src/index.ts` must stay free of load-time globals that a Worker may
+  lack (`FinalizationRegistry` is made on first use).
+- `connect()` rejects when the signaling readable errors before open.
+  `unlock()` also rejects the pending read, which the `unlocked` flag
+  tells apart.
+- Client tests live in `test/relay/index.ts`. A `FakeSocket` there
+  drives what a real socket cannot (a reconnect after close). A leaked
+  keepalive timer keeps Node alive after `finish()`, so the run hangs
+  instead of failing: run such experiments under `timeout`.
+
 ## Files (`src/files.ts`)
 
 - `/files` imports only types from the main entry, so it adds no
@@ -199,18 +222,38 @@ shares one copy of `index`. `npm run test:cjs` checks this against
   stream fills. Read each file's stream next to the output (see
   `drainStreams` in `test/files.ts`).
 
-## Relay Worker (`relay/`)
+## Relay Worker (`src/relay/cloudflare.ts`, `example/server/`)
 
-- `relay/` is a Cloudflare Worker for the demo's signaling: one
-  Durable Object per room, Hibernation API. It has its own
-  `wrangler.jsonc` and `tsconfig.json` (Workers types). The root
-  tsconfig must not include `relay/`, and the relay never ships in
-  the package. Type check it with `npx tsc -p relay`.
+- `src/relay/index.ts` is also compiled into Workers apps (through
+  `cloudflare.ts`), so it uses no DOM-only type: it declares its own
+  `IceServer` instead of `RTCIceServer`.
+- For an HTTP reply the relay never sends (a bad status or body), use
+  `answering()` in the relay tests, a one-off local Node server.
+- `src/relay/cloudflare.ts` is the shipped relay (`createRelay`). It
+  has no runtime import from the platform: the Durable Object state and
+  socket calls are local structural types, and `WebSocketPair` is read
+  from `globalThis` at call time. Never import `cloudflare:workers` or
+  Workers types there.
+- `example/server/` is the demo's relay: a Worker that calls
+  `createRelay` from `../../src/`, with its own `wrangler.jsonc` and
+  `tsconfig.json` (Workers types). The root tsconfig must not include
+  it. `npm run test:types` (part of `npm test`) type checks it; no
+  test runs against it. That check follows the Worker's imports into
+  `src/`, so its `lib` needs `DOM` as well as the Workers types, and
+  `src/` code it reaches must compile with both (DOM and Workers
+  declare some globals, such as timers, differently). Its `wrangler.jsonc` describes the deployed Worker: do
+  not change the name, binding or migration tags.
 - `npm run test:relay` runs `test/relay/run.mjs`: wrangler's
-  `createTestHarness` starts the relay in Miniflare from
-  `relay/wrangler.jsonc` (its worker entries also take `vars` and
-  `secrets` overrides), then `test/relay/index.ts` runs in a Node
-  child with the relay's `ws://` URL injected as `RELAY_URL`.
+  `createTestHarness` starts the fixture Worker (`test/relay/fixture/`)
+  in Miniflare (its worker entries also take `vars` and `secrets`
+  overrides), then `test/relay/index.ts` runs in a Node child with the
+  relay's `ws://` URL injected as `RELAY_URL`.
+- The fixture holds two relays: the default routes, and one with other
+  options mounted under `/custom/`, with its own room class and
+  Durable Object binding. Add option tests to the second one. Every
+  relay in the fixture needs the stub `turnApi`: without it, a harness
+  with TURN secrets calls Cloudflare's real API, and the test still
+  passes, because a rejected request falls back to STUN.
 - Each relay test picks its own room with `room(name)`. Node's global
   `WebSocket` takes `{headers: {Origin}}` as its second argument, so
   tests send an allowed origin (or a disallowed one) the way a browser
@@ -231,16 +274,16 @@ shares one copy of `index`. `npm run test:cjs` checks this against
   (`TURN_API`), start a Node HTTP stub in `run.mjs`, and run a second
   harness with `vars`/`secrets` overrides pointing at it. Two
   harnesses run side by side fine. Tests never call real Cloudflare
-  APIs. The relay's README (`relay/README.md`) records its limits,
-  secrets and the `wrangler secret put` commands.
+  APIs. `example/server/README.md` records the deploy and the
+  `wrangler secret put` commands.
 - npm blocks workerd's postinstall script (`allowScripts`), but the
   platform binary arrives as an optional dependency and works without
   it.
-- Do not add named exports to `relay/src/index.ts` other than the
-  default handler and Durable Object classes: workerd treats each
-  named export of the main module as an entrypoint. Shared values
-  (close codes) live in `relay/src/close-codes.ts`, which has no
-  Workers types, so tests and the demo import it directly.
+- Do not add named exports to a Worker's main module (the fixture,
+  `example/server/index.ts`) other than the default handler and
+  Durable Object classes: workerd treats each named export as an
+  entrypoint. Tests and the demo import close codes from
+  `src/relay/index.ts`.
 - The relay's fetch handler routes on the `Upgrade` header first:
   every WebSocket upgrade is a room join, so a room may share a name
   with an HTTP route (`/ice-servers`). Add HTTP routes on the
@@ -255,28 +298,42 @@ shares one copy of `index`. `npm run test:cjs` checks this against
   `getWebSocketAutoResponseTimestamp()`. A stale socket is closed and
   marked `evicted` in its attachment, because a half-open socket
   stays in `getWebSockets()`; count and forward through `members()`.
-  Limits and codes are listed in `relay/README.md`; keep it in step
-  with the code.
+  Limits and codes are listed in the README ("Relay"); keep them in
+  step with the code.
+- The `partysocket` tests (end of `test/relay/index.ts`) use the real
+  client with a `ws` subclass as its `WebSocket`, which sets `Origin`
+  and records each underlying socket. Drop it with `reconnect()`, and
+  close it at the end of the test. Its `open` fires again after every
+  reconnect, but nothing in `src/` may depend on that.
+- `partysocket` queues any `send` made while it is not open and replays
+  it on reconnect, so check `readyState` before every send. To catch a
+  leak, read the other peer with `inbox()` and send a marker after
+  `readmitted()`; `drainQueuedMessages()` empties the queue, so calling
+  it first hides the replay. To hold a socket in `CLOSING`, `pause()`
+  the underlying `ws` socket, then close it.
 
-## Demo (`example/`)
+## Demo (`example/client/`)
 
-- Vite serves `example/` (root) and builds into `public/`. The demo
-  imports the library from `../src/*.js`, not from `dist`.
+- Vite serves `example/client/` (root) and builds into `public/`. The
+  demo imports the library from `../../src/*.js`, not from `dist`.
   `build-example` uses `--base="/rtcstream/"` for GitHub Pages.
 - Chat messages are plain strings. Files go through the library's
   `/files` module: `sendFile` on the shared writer, and one pass over
   `conn.readable.pipeThrough(receiveFiles())` (blob mode) that adds
   chat entries and updates file entries from file events.
-- The demo signals through the relay (`relay/`). Its base URL is
+- The demo signals through the relay (`example/server/`). Its base URL is
   `VITE_RELAY_URL` (default `http://localhost:8787`). `npm start`
   runs `wrangler dev` and Vite (port 8888)
   together; the relay's `ALLOWED_ORIGINS` must list the Vite origin,
-  or every socket is refused with a 403. The recursive `join()` makes
-  one attempt per call and schedules the next with `setTimeout`. Each
-  attempt gets its own socket and pings the relay; the `pong` is
-  dropped in the signaling `filter` and marks the socket as admitted
-  (a refused socket fires `open` too). A socket that closes before
-  open aborts the attempt, and its close code picks the status. A
+  or every socket is refused with a 403.
+- The demo shows how an app uses `/relay`: `relaySignaling` for the
+  room socket and `fetchIceServers` for ICE servers. The retry loop is
+  the demo's own. `State.joinRoom` makes one attempt per call, with a
+  new socket, and schedules the next with `setTimeout`. `admitted`
+  shows the waiting status. A failed attempt's status comes from the
+  error `connect()` rejects with: `RelayRefusedError` and its `code`,
+  or the `code` of any other socket close. The demo closes the socket
+  when the attempt or connection ends, which stops the keepalive. A
   reloaded peer makes `connect()` reject with `PeerRestartError`; after
   that or a closed connection, the next attempt waits a random delay
   of up to 1 s, so pages do not restart each other in step.
@@ -295,11 +352,46 @@ shares one copy of `index`. `npm run test:cjs` checks this against
   machines (desktop Chrome too, not only headless) cannot resolve
   their own mDNS names. Playwright's `page.close()` fires no
   `pagehide`, so to make a tab leave cleanly, navigate it to
-  `about:blank`.
+  `about:blank`. To check the error statuses, close the relay socket
+  with a chosen code through `page.routeWebSocket()`, or abort the
+  `/ice-servers` request with `page.route()`. Routed sockets fire no
+  `websocket` event, so count attempts in the route handler.
+- Another checkout may already hold ports 8787 and 8888. Set
+  `RELAY_PORT` for the relay. Vite then moves to the next free port,
+  which the allowlist does not have: put
+  `ALLOWED_ORIGINS=http://localhost:<port>` in a temporary
+  `example/server/.dev.vars` before starting, and delete it after.
+- `npm run test:types` does not cover `example/client/`. Type check it
+  with `npx tsc --noEmit -p tsconfig.json --listFiles false`.
+- Two pages on one machine do not settle on the same candidate pair.
+  The pair changes over the first stats polls, and where mDNS names
+  resolve, one page can end on the `.local` pair (`host` at both ends,
+  both addresses `null`) while the other shows `127.0.0.1`. To act as a
+  machine that cannot resolve them, ignore `.local` candidates in
+  `addIceCandidate` from a Playwright init script.
+- To show the connection view stats a real connection will not give
+  (such as a candidate with no type), wrap
+  `RTCPeerConnection.prototype.getStats` in an init script and return a
+  changed copy of the report. The same wrapper can keep `this`, to
+  shadow `connectionState` on the demo's peer connection.
+- To get a TURN path locally (the local relay returns STUN only), route
+  `/ice-servers` to a throwaway TURN server and set a temporary
+  `iceTransportPolicy: 'relay'`. Chromium needs the server to send the
+  401 challenge and sign replies with MESSAGE-INTEGRITY; listening on a
+  LAN address works.
+  The routed `/ice-servers` reply is a bare array of ICE servers, not
+  `{iceServers}`, and needs `access-control-allow-origin`.
+- A script that starts the demo's servers itself should run
+  `node_modules/.bin/wrangler` and `node_modules/.bin/vite`, not
+  `npx`: killing the `npx` process can leave `workerd` on the port.
 ## README
 
 - The README documents every public export with an example. When a
   signature in `src/` changes, update the README too.
+- A `signal` given to `connect()` or `connectRelay()` still closes the
+  connection after open, so a connect timeout in an example must be an
+  `AbortController` with a timer cleared when the call settles, not
+  `AbortSignal.timeout()`.
 - To check that README examples match the source, paste them into a
   scratch `.ts` file that imports from `../src/*.js`, and run `npx tsc
   --ignoreConfig --noEmit --strict --module nodenext --moduleResolution

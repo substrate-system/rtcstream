@@ -77,6 +77,8 @@ This exposes ESM and common JS via
 | `@substrate-system/rtcstream/broadcast-channel` | `fromBroadcastChannel`, for tests |
 | `@substrate-system/rtcstream/util` | `chunk` |
 | `@substrate-system/rtcstream/files` | `sendFile`, `receiveFiles`, types |
+| `@substrate-system/rtcstream/relay` | `connectRelay`, `relaySignaling`, `fetchIceServers`, relay constants and checks |
+| `@substrate-system/rtcstream/relay/cloudflare` | `createRelay`, types |
 | `@substrate-system/rtcstream/node` | `connect` for Node, `fromDataChannel` |
 
 The main entry has no dependencies and never imports `node-datachannel`,
@@ -108,13 +110,18 @@ import { connect } from '@substrate-system/rtcstream'
 import { fromWebSocket } from '@substrate-system/rtcstream/signaling'
 
 const ws = new WebSocket('wss://signal.example.com/room/abc')
+
+// give up if the channel is not open within 30 seconds
+const timeout = new AbortController()
+const timer = setTimeout(() => timeout.abort(), 30_000)
+
 const conn = await connect({
     signaling: fromWebSocket(ws),
     rtcConfig: {
         iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
     },
-    signal: AbortSignal.timeout(30_000)
-})
+    signal: timeout.signal
+}).finally(() => clearTimeout(timer))
 
 console.log(conn.pc.connectionState)  // 'connected'
 ```
@@ -169,9 +176,15 @@ How it connects:
   peers exchange random nonces in `hello` messages, and the lower nonce
   is polite. A `hello` sent before the other peer was listening is
   recovered, so the peers can start in any order.
-- **Timeouts.** There is no timeout option. Pass
-  `signal: AbortSignal.timeout(ms)`. Aborting before the channel opens
-  rejects `connect()` with the signal's reason.
+- **Timeouts.** There is no timeout option. Pass a `signal`, abort it
+  from a timer, and clear the timer once `connect()` settles, as in the
+  example above. Aborting before the channel opens rejects `connect()`
+  with the signal's reason. Aborting after it opens closes the
+  connection, so `AbortSignal.timeout(ms)` also limits how long the
+  connection lasts.
+- **Signaling errors.** If `signaling.readable` errors before the
+  channel opens, `connect()` closes its peer connection and rejects
+  with that error. After the channel opens, an error there is ignored.
 - **No `RTCPeerConnection`.** If neither the option nor the global
   exists, `connect()` rejects with an error that points to the `/node`
   entry.
@@ -785,6 +798,473 @@ it is taken as a frame of a file in flight with that id, or dropped. If
 your app sends binary that could start with these bytes, prefix it with
 something else.
 
+## Relay
+
+A relay introduces two peers. It forwards each signaling message from
+one peer in a room, unchanged, to the other. The
+`@substrate-system/rtcstream/relay` subpath holds the relay protocol:
+the client side, plus the constants, the default limits and a few pure
+checks, so a relay and its clients share one definition. It runs in any
+JavaScript runtime and never opens a socket.
+
+```js
+import {
+    connectRelay,
+    relaySignaling,
+    CLOSE,
+    PING,
+    PONG,
+    LIMITS,
+    isAllowedOrigin,
+    isRoomName,
+    rateStep,
+    isStale,
+    fetchIceServers
+} from '@substrate-system/rtcstream/relay'
+```
+
+### `connectRelay(ws, opts?)`
+
+```ts
+function connectRelay (
+    ws:WebSocketLike,
+    opts?:ConnectRelayOptions
+):Promise<Connection>
+```
+
+`connect()` over a WebSocket to a relay room. You create the socket: a
+browser `WebSocket`, Node's global `WebSocket`, a
+[`ws`](https://github.com/websockets/ws) socket, or anything else with
+`readyState`, `send` and `addEventListener`.
+
+```js
+import { connectRelay } from '@substrate-system/rtcstream/relay'
+
+const ws = new WebSocket('wss://relay.example.com/my-room')
+
+// give up if the channel is not open within 30 seconds
+const timeout = new AbortController()
+const timer = setTimeout(() => timeout.abort(), 30_000)
+
+const conn = await connectRelay(ws, {
+    signal: timeout.signal
+}).finally(() => clearTimeout(timer))
+```
+
+`opts` takes every [`connect()` option](#connectoptions) except
+`signaling`, and every `relaySignaling` option. In Node, pass
+`RTCPeerConnection` (for example, from `node-datachannel/polyfill`).
+
+Signaling is only needed until the channel opens. After that the socket
+may close without touching the connection. Until you close it, the
+socket keeps pinging and holds its slot in the room.
+
+#### With `partysocket`
+
+A [`partysocket`](https://www.npmjs.com/package/partysocket) works in
+place of a `WebSocket`. Install it yourself; this package does not
+depend on it. Set `basePath` to the room, because the default
+`PartySocket` path (`/parties/...`) is not a room on this relay.
+
+```js
+import PartySocket from 'partysocket'
+import { connectRelay } from '@substrate-system/rtcstream/relay'
+
+const ws = new PartySocket({
+    host: 'relay.example.com',
+    basePath: 'my-room'
+})
+
+try {
+    const conn = await connectRelay(ws)
+    console.log('connected', conn)
+} finally {
+    // signaling is over, so stop it reconnecting
+    ws.close()
+}
+```
+
+A `partysocket` reconnects by itself, but one `connectRelay` call covers
+only one of its sessions:
+
+* A drop before the channel opens rejects the call. Nothing from that
+  attempt is left in the socket's send queue, so no old signaling reaches
+  the room after it reconnects. To retry, close it and make a new one.
+* A reconnect after the channel opens leaves the connection up.
+* A refused `partysocket` keeps reconnecting until you close it.
+
+In Node, pass a `WebSocket` implementation, such as `ws`, as the
+`PartySocket` option `WebSocket`.
+
+### `relaySignaling(ws, opts?)`
+
+```ts
+function relaySignaling (
+    ws:WebSocketLike,
+    opts?:RelaySignalingOptions
+):Signaling&{ admitted:Promise<void> }
+```
+
+[`fromWebSocket`](#fromwebsocketws-opts) for a relay room, for when you
+call `connect()` yourself.
+
+* It sends `PING` once the socket is open, and then every `pingMs`.
+* Each `PONG` is dropped before `decode`, so it is never read.
+* `admitted` resolves on the first `PONG`. A socket that the relay
+  refuses opens before it closes, so `open` does not mean admitted.
+
+```js
+import { connect } from '@substrate-system/rtcstream'
+import { relaySignaling } from '@substrate-system/rtcstream/relay'
+
+const ws = new WebSocket('wss://relay.example.com/my-room')
+const signaling = relaySignaling(ws)
+signaling.admitted.then(
+    () => console.log('in the room, waiting for the other peer'),
+    err => console.log('not admitted', err.name)
+)
+const conn = await connect({ signaling })
+```
+
+```ts
+interface RelaySignalingOptions<T = unknown> extends AdapterOptions<T> {
+    // milliseconds between pings, default 20 000
+    pingMs?:number;
+    // aborting ends the session
+    signal?:AbortSignal;
+}
+```
+
+`encode`, `decode` and `filter` work as in the other
+[adapters](#adapters).
+
+One call covers one socket session. The first `close` event ends it, as
+does aborting `signal`. The keepalive stops, the readable errors,
+`admitted` rejects (if it has not resolved), and later writes reject.
+Anything the socket does after that is ignored, including a reconnect
+by a socket that reconnects by itself. The socket is never closed for
+you.
+
+### Refusal and retry
+
+When the socket closes, the readable and `admitted` fail with an
+`Error` that has the close code in its numeric `code`. `connect()` and
+`connectRelay()` reject with the same error if the channel is not open
+yet.
+
+* A code from 4000 to 4999 comes from the relay. The error's `name` is
+  `RelayRefusedError`, and `code` is one of the
+  [close codes](#close-codes).
+* Any other code (1006 for a lost network, say) leaves `name` as
+  `Error`.
+
+A closed session cannot be reused. To retry, call again with a new
+socket:
+
+```ts
+import { CLOSE, connectRelay } from '@substrate-system/rtcstream/relay'
+import type { Connection } from '@substrate-system/rtcstream'
+
+async function join (url:string):Promise<Connection> {
+    const ws = new WebSocket(url)
+    try {
+        return await connectRelay(ws)
+    } catch (err) {
+        ws.close()
+        const { code } = err as Error&{ code?:number }
+        // retrying cannot fix a bad room name
+        if (code === CLOSE.BAD_ROOM) throw err
+        await new Promise(resolve => setTimeout(resolve, 1000))
+        return join(url)
+    }
+}
+```
+
+### Limits
+
+An origin allowlist stops browsers on other sites, but a script can
+send any `Origin` header. These caps bound what a scripted client can
+do.
+
+| Limit | Default | When exceeded |
+| --- | --- | --- |
+| Origins | the relay's allowlist | upgrade refused (403) |
+| Sockets per room | 2 | the new socket is closed with 4000 |
+| Message size | 16 KiB (UTF-8 bytes) | the sender is closed with 4001 |
+| Message rate | 100 messages per 10 s window, per socket | the sender is closed with 4002 |
+| Room name | 1 to 64 of `A-Z a-z 0-9 - _` | the socket is closed with 4003 |
+| Silence | 60 s with no message and no ping | if a new socket finds the room full, the silent socket is closed with 4004 and the new one joins |
+
+The rate window is fixed: it starts with a socket's first message and
+resets 10 s later. Binary frames count toward the size and rate caps,
+but are never forwarded.
+
+### Close codes
+
+A browser cannot read the HTTP status of a refused upgrade, so a relay
+accepts the socket and then closes it with an application close code.
+
+| Code | Name | Meaning |
+| --- | --- | --- |
+| 4000 | `ROOM_FULL` | The room is at capacity. Try another room, or retry once a socket leaves. |
+| 4001 | `TOO_LARGE` | A message was over the size cap. |
+| 4002 | `RATE_LIMITED` | The socket sent faster than the rate cap. |
+| 4003 | `BAD_ROOM` | The room name is too long or uses a disallowed character. |
+| 4004 | `STALE` | The socket sent nothing, not even a ping, for longer than the stale limit, and a new socket needed its slot. |
+
+### `CLOSE`
+
+The close codes above, by name.
+
+```js
+ws.addEventListener('close', ev => {
+    if (ev.code === CLOSE.ROOM_FULL) console.log('the room is full')
+})
+```
+
+### `PING` and `PONG`
+
+The keepalive. A socket that sends `PING` (the text `{"type":"ping"}`)
+gets `PONG` (`{"type":"pong"}`) back. It is never forwarded or counted
+against the rate cap. A client should ping well inside the stale limit
+(every 20 s, say) for as long as it wants to keep its slot.
+
+```js
+const timer = setInterval(() => ws.send(PING), 20_000)
+ws.addEventListener('close', () => clearInterval(timer))
+ws.addEventListener('message', ev => {
+    if (ev.data === PONG) return  // not a signaling message
+})
+```
+
+### `LIMITS`
+
+The default limits.
+
+```js
+LIMITS.capacity  // 2
+LIMITS.maxMessageBytes  // 16384
+LIMITS.rate  // { limit: 100, windowMs: 10000 }
+LIMITS.staleMs  // 60000
+```
+
+### `isAllowedOrigin(origin, allowed)`
+
+Whether `origin` is exactly one of the strings in `allowed`. A missing
+origin (`null` or `undefined`) is not allowed.
+
+```js
+const allowed = ['https://app.example.com']
+if (!isAllowedOrigin(req.headers.get('Origin'), allowed)) {
+    return new Response('Origin not allowed', { status: 403 })
+}
+```
+
+### `isRoomName(name)`
+
+Whether `name` is 1 to 64 of `A-Z a-z 0-9 - _`. Pass the name as it
+appears in the request path: a percent-escape is not allowed.
+
+```js
+const name = new URL(req.url).pathname.slice(1)
+isRoomName(name)  // true for `my-room`, false for `my%20room`
+```
+
+### `rateStep(window, now, rate?)`
+
+Counts one message, sent at `now` (in milliseconds), against a socket's
+rate window. A new socket starts with `{ start: 0, count: 0 }`. Store
+the returned `window` for the next message. `rate` is
+`{ limit, windowMs }`, and defaults to `LIMITS.rate`.
+
+```js
+let rateWindow = { start: 0, count: 0 }
+
+function onMessage (ws, message) {
+    const { window, allowed } = rateStep(rateWindow, Date.now())
+    rateWindow = window
+    if (!allowed) return ws.close(CLOSE.RATE_LIMITED)
+    // forward the message
+}
+```
+
+### `isStale({ lastSeen, lastPing }, now, staleMs?)`
+
+Whether a socket has been silent for `staleMs` or longer.
+`lastSeen` is when it joined or last sent a message, and `lastPing` is
+when its keepalive was last answered (leave it out, or pass `null`, if
+never). The socket is stale only when both are that old. `staleMs`
+defaults to `LIMITS.staleMs`.
+
+```js
+if (isStale({ lastSeen, lastPing }, Date.now())) {
+    ws.close(CLOSE.STALE)
+}
+```
+
+### `fetchIceServers(url, init?)`
+
+```ts
+function fetchIceServers (
+    url:string|URL,
+    init?:RequestInit
+):Promise<IceServer[]>
+```
+
+Gets the ICE servers a relay issues. Pass them to `connect()` as
+`rtcConfig.iceServers`.
+
+```ts
+import { connect } from '@substrate-system/rtcstream'
+import type { Signaling } from '@substrate-system/rtcstream/signaling'
+import { fetchIceServers } from '@substrate-system/rtcstream/relay'
+
+async function join (signaling:Signaling) {
+    const iceServers = await fetchIceServers(
+        'https://relay.example.com/ice-servers',
+        { signal: AbortSignal.timeout(5000) }
+    )
+    return connect({ signaling, rtcConfig: { iceServers } })
+}
+```
+
+`url` is the full URL of the ICE server route, not the relay's base URL,
+so it also works when [`iceServers`](#createrelayopts) is mounted under
+your own path. A `ws:` or `wss:` URL is fetched over `http:` or
+`https:`.
+
+`init` is passed to `fetch`, for example to set a `signal` or headers. A
+browser sets the `Origin` header itself. Elsewhere, send an origin the
+relay allows: `{ headers: { Origin: 'https://app.example.com' } }`.
+
+It rejects when the request fails or is aborted, when the status is not
+OK (a relay answers 403 to an origin it does not allow), and when the
+body is not a list of ICE servers. `IceServer` is the exported type of
+one entry, with the same shape as `RTCIceServer`.
+
+## Relay on Cloudflare
+
+`@substrate-system/rtcstream/relay/cloudflare` is a complete relay for
+Cloudflare Workers: a Durable Object class for the rooms, and the
+Worker routes. This is the whole Worker:
+
+```ts
+import { createRelay } from '@substrate-system/rtcstream/relay/cloudflare'
+
+const relay = createRelay({
+    allowedOrigins: ['https://app.example.com']
+})
+
+export const Room = relay.Room
+export default { fetch: relay.fetch }
+```
+
+[`example/server/`](./example/server/) is a deployable copy.
+
+Its Wrangler config binds the room class:
+
+```jsonc
+{
+    "name": "my-relay",
+    "main": "src/index.ts",
+    "compatibility_date": "2026-11-01",
+    "durable_objects": {
+        "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+    },
+    "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}
+```
+
+### `createRelay(opts)`
+
+```ts
+function createRelay<E extends object> (opts:RelayOptions<E>):Relay<E>
+```
+
+`E` is the type of the Worker's `env`. It returns:
+
+| Property | What it is |
+| --- | --- |
+| `Room` | The Durable Object class. Export it under the name the config binds. |
+| `fetch(req, env)` | The default routes, below. |
+| `join(req, env, room)` | Joins a WebSocket upgrade to the room named `room`. |
+| `iceServers(req, env)` | Answers a request for the ICE servers. |
+
+`fetch` routes a WebSocket upgrade on `/<room>` to `join`, and
+`/ice-servers` to `iceServers`. Anything else gets a 426. The upgrade
+is checked first, so a room may be named `ice-servers`.
+
+Use `join` and `iceServers` to mount the routes under your own paths:
+
+```ts
+export default {
+    fetch (req:Request, env:Env) {
+        const path = new URL(req.url).pathname
+        if (path.startsWith('/signal/')) {
+            return relay.join(req, env, path.slice('/signal/'.length))
+        }
+        if (path === '/api/ice') return relay.iceServers(req, env)
+        return new Response('Not found', { status: 404 })
+    }
+}
+```
+
+`join` refuses a request that is not a WebSocket upgrade (426), an
+origin that is not allowed (403) and an empty room name (404). A bad
+room name or a full room is refused with a [close code](#close-codes).
+
+`iceServers` answers a `GET` with a JSON list of ICE servers: Cloudflare
+STUN, plus TURN when there is a TURN key. An allowed origin gets a CORS
+header. Any other origin gets a 403, and another method gets a 405.
+
+### Options
+
+Only `allowedOrigins` is required. The [limits](#limits) default to
+`LIMITS`.
+
+| Option | Type | Default |
+| --- | --- | --- |
+| `allowedOrigins` | `string[]` or `(origin, env) => boolean` | required |
+| `capacity` | sockets per room | 2 |
+| `maxMessageBytes` | largest message, in UTF-8 bytes | 16384 |
+| `rate` | `{ limit, windowMs }`, per socket | `{ limit: 100, windowMs: 10000 }` |
+| `staleMs` | silence before a socket may lose its slot | 60000 |
+| `turn` | `(env) => { keyId, token }` or `null` | reads `env.TURN_KEY_ID` and `env.TURN_API_TOKEN` |
+| `turnApi` | `string` or `(env) => string` | `https://rtc.live.cloudflare.com/v1` |
+| `binding` | name of the Durable Object binding for `Room` | `'ROOMS'` |
+
+A request with no `Origin` header is refused before `allowedOrigins` is
+asked.
+
+```ts
+const relay = createRelay<Env>({
+    allowedOrigins: (origin, env) => origin === env.APP_ORIGIN,
+    capacity: 4,
+    maxMessageBytes: 32 * 1024,
+    rate: { limit: 200, windowMs: 10_000 },
+    staleMs: 30_000,
+    turn: env => env.TURN_TOKEN ?
+        { keyId: env.TURN_KEY, token: env.TURN_TOKEN } :
+        null,
+    // must always return a URL, so fall back to Cloudflare's
+    turnApi: env => env.TURN_API || 'https://rtc.live.cloudflare.com/v1',
+    binding: 'SIGNAL_ROOMS'
+})
+```
+
+### TURN
+
+With a [Cloudflare TURN](https://developers.cloudflare.com/realtime/turn/)
+key, `iceServers` asks Cloudflare for a credential that is valid for two
+hours, once per request. The key id and API token stay in the Worker.
+Set `TURN_KEY_ID` as a var or a secret, and store the token as a secret:
+
+```sh
+npx wrangler secret put TURN_API_TOKEN
+```
+
+Without a key, or when the TURN API fails, the response is STUN only.
+
 ## Node
 
 Node has no `RTCPeerConnection`. The `/node` entry exports a `connect`
@@ -838,17 +1318,20 @@ the demo with the same hash in two browsers, or on two machines, to
 connect them. A third page sees that the room is full. When one page
 leaves, the other waits for the next page to join.
 
-A small Cloudflare Worker, the relay ([`relay/`](./relay/)), introduces
-the two pages. Each page opens a WebSocket to its room on the relay and
-signals with `fromWebSocket`. The relay also hands out ICE servers:
-Cloudflare STUN, and short-lived Cloudflare TURN credentials. After
-that, chat and files go directly between the pages over WebRTC, through
-TURN only when there is no direct path.
+A small Cloudflare Worker, the relay, introduces the two pages. Each
+page opens a WebSocket to its room on the relay and signals with
+[`relaySignaling`](#relaysignalingws-opts). The relay also hands out
+ICE servers: Cloudflare STUN, and short-lived Cloudflare TURN
+credentials. After that, chat and files go directly between the pages
+over WebRTC, through TURN only when there is no direct path.
 
 Files are piped through `chunk()` into framed binary messages, and
 reassembled on the receiving side with
 [@substrate-system/stream](https://github.com/substrate-system/stream).
-See [`example/`](./example/).
+The demo is two example apps: the page
+([`example/client/`](./example/client/)), and the relay
+([`example/server/`](./example/server/)), a Worker built on
+[`createRelay`](#relay-on-cloudflare).
 
 To run it locally:
 
@@ -862,8 +1345,9 @@ relay's URL from `VITE_RELAY_URL` (default `http://localhost:8787`).
 The GitHub Pages build sets it from the `RELAY_URL` repository
 variable. A staging or production build (`npm run build-example`)
 fails when it is not set, so the public demo never points at
-localhost. Deploy the relay with `npm run deploy:relay`; see
-[`relay/README.md`](./relay/README.md) for its limits and secrets.
+localhost. Deploy the relay with `npm run deploy:example-server`; see
+[`example/server/README.md`](./example/server/README.md) for its
+settings and secrets.
 
 ## Develop
 

@@ -19,3 +19,4 @@ The source for the initial set is the feature spec,
 | [ADR-007](ADR-007-websocketstream-lifecycle.md) | Lifecycle follows `WebSocketStream`; `connect()` owns the peer connection | 2026-11-30 |
 | [ADR-008](ADR-008-real-peer-testing.md) | Test real WebRTC peers through the public API | 2026-11-30 |
 | [ADR-009](ADR-009-peer-restart-before-open.md) | Reject `connect()` when the peer restarts before open | 2026-12-02 |
+| [ADR-010](ADR-010-ship-a-relay.md) | Ship a relay: generic helpers plus a Cloudflare adapter | 2026-12-07 |

@@ -62,5 +62,39 @@
 
     & .file {
         margin-top: 1rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.75rem;
+
+        & .conn-dot {
+            width: 1rem;
+            height: 1rem;
+            border-radius: 50%;
+            background: gray;
+
+            &.green {
+                background: green;
+            }
+
+            &.red {
+                background: firebrick;
+            }
+        }
+    }
+
+    & .conn-info {
+        margin-top: 1rem;
+
+        & h2 {
+            font-size: 1rem;
+        }
+
+        & pre {
+            font-size: 1rem;
+            border: 1px solid gray;
+            padding: 0.5rem;
+            overflow-x: auto;
+        }
     }
 }

@@ -11,3 +11,4 @@ WIP.md
 .dev.vars
 .wrangler/
 .dev.vars
+.scratch/**/logs

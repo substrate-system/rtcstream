@@ -11,6 +11,10 @@
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
     },
+    "./relay": {
+      "import": "./dist/relay/index.js",
+      "require": "./dist/relay/index.cjs"
+    },
     "./*": {
       "import": [
         "./dist/*.js",
@@ -24,20 +28,21 @@
   },
   "scripts": {
     "lint": "eslint \"./**/*.{ts,js}\"",
-    "test": "npm run build && npm run test:bundle && npm run test:cjs && npm run test:node && npm run test:browser && npm run test:cross && npm run test:relay",
+    "test": "npm run build && npm run test:types && npm run test:bundle && npm run test:cjs && npm run test:node && npm run test:browser && npm run test:cross && npm run test:relay",
     "test:bundle": "node ./test/bundle.mjs | node ./test/tap-strict.mjs",
-    "build-cjs": "node --input-type=module -e 'import { build } from \"esbuild\"; import { readdirSync } from \"node:fs\"; const minify = process.env.CJS_MINIFY === \"1\"; const ext = minify ? \".min.cjs\" : \".cjs\"; await build({ entryPoints: readdirSync(\"src\").filter(f => f.endsWith(\".ts\") && !f.endsWith(\".d.ts\")).map(f => \"src/\" + f), bundle: true, packages: \"external\", platform: \"neutral\", format: \"cjs\", minify, keepNames: true, tsconfig: \"tsconfig.build.json\", outdir: \"dist\", outExtension: { \".js\": ext }, sourcemap: true, plugins: [{ name: \"sibling-cjs\", setup(b) { b.onResolve({ filter: /^\\.\\/[^/]+\\.js$/ }, args => ({ path: args.path.replace(/\\.js$/, ext), external: true })) } }] })'",
+    "build-cjs": "node --input-type=module -e 'import { build } from \"esbuild\"; import { readdirSync } from \"node:fs\"; const minify = process.env.CJS_MINIFY === \"1\"; const ext = minify ? \".min.cjs\" : \".cjs\"; await build({ entryPoints: [\"src\", \"src/relay\"].flatMap(dir => readdirSync(dir).filter(f => f.endsWith(\".ts\") && !f.endsWith(\".d.ts\")).map(f => dir + \"/\" + f)), bundle: true, packages: \"external\", platform: \"neutral\", format: \"cjs\", minify, keepNames: true, tsconfig: \"tsconfig.build.json\", outdir: \"dist\", outExtension: { \".js\": ext }, sourcemap: true, plugins: [{ name: \"sibling-cjs\", setup(b) { b.onResolve({ filter: /^\\.\\.?\\/.*\\.js$/ }, args => ({ path: args.path.replace(/\\.js$/, ext), external: true })) } }] })'",
     "build-cjs:min": "CJS_MINIFY=1 npm run build-cjs",
-    "build-esm": "esbuild src/*.ts --format=esm --metafile=dist/meta.json --keep-names --tsconfig=tsconfig.build.json --outdir=./dist --sourcemap && tsc --emitDeclarationOnly --project tsconfig.build.json --outDir dist",
-    "build-esm:min": "esbuild ./src/*.ts --format=esm --keep-names --bundle --external:node-datachannel --tsconfig=tsconfig.build.json --minify --out-extension:.js=.min.js --outdir=./dist --sourcemap",
+    "build-esm": "esbuild src/*.ts src/relay/*.ts --format=esm --metafile=dist/meta.json --keep-names --tsconfig=tsconfig.build.json --outdir=./dist --sourcemap && tsc --emitDeclarationOnly --project tsconfig.build.json --outDir dist",
+    "build-esm:min": "esbuild ./src/*.ts ./src/relay/*.ts --format=esm --keep-names --bundle --external:node-datachannel --tsconfig=tsconfig.build.json --minify --out-extension:.js=.min.js --outdir=./dist --sourcemap",
     "build-example": "mkdir -p ./public && rm -rf ./public/* && VITE_DEBUG_MODE=staging vite --mode staging --base=\"/rtcstream/\" build",
     "build": "mkdir -p ./dist && rm -rf ./dist/* && npm run build-cjs && npm run build-esm && npm run build-esm:min && npm run build-cjs:min",
-    "start": "concurrently --kill-others --success first --names relay,demo 'wrangler dev --config ./relay/wrangler.jsonc --port ${RELAY_PORT:-8787} --show-interactive-dev-session=false' 'wait-on tcp:localhost:${RELAY_PORT:-8787} && VITE_RELAY_URL=${VITE_RELAY_URL:-http://localhost:${RELAY_PORT:-8787}} vite'",
+    "start": "concurrently --kill-others --success first --names relay,demo 'wrangler dev --config ./example/server/wrangler.jsonc --port ${RELAY_PORT:-8787} --show-interactive-dev-session=false' 'wait-on tcp:localhost:${RELAY_PORT:-8787} && VITE_RELAY_URL=${VITE_RELAY_URL:-http://localhost:${RELAY_PORT:-8787}} vite'",
     "toc": "markdown-toc --maxdepth 3 -i README.md",
     "preversion": "npm run lint",
     "version": "npm run toc && auto-changelog -p --template keepachangelog --breaking-pattern 'BREAKING CHANGE:' && git add CHANGELOG.md README.md",
     "postversion": "git push --follow-tags && npm publish",
     "prepublishOnly": "npm run build",
+    "test:types": "tsc -p example/server",
     "test:cjs": "node --no-experimental-require-module ./test/cjs.cjs | node ./test/tap-strict.mjs",
     "test:node": "esbuild ./test/index.ts --bundle --platform=node --format=esm --packages=external | node --input-type=module | node ./test/tap-strict.mjs",
     "test:browser": "esbuild ./test/index.ts --bundle | tapout -b chromium -t 60000 | node ./test/tap-strict.mjs",
@@ -45,7 +50,7 @@
     "test:webkit": "esbuild ./test/index.ts --bundle | tapout -b webkit -t 60000 | node ./test/tap-strict.mjs",
     "test:cross": "node ./test/cross/run.mjs | node ./test/tap-strict.mjs",
     "test:relay": "node ./test/relay/run.mjs | node ./test/tap-strict.mjs",
-    "deploy:relay": "wrangler deploy --config ./relay/wrangler.jsonc"
+    "deploy:example-server": "wrangler deploy --config ./example/server/wrangler.jsonc"
   },
   "peerDependencies": {
     "node-datachannel": "^0.33.7"
@@ -62,6 +67,7 @@
     "@substrate-system/button": "^0.0.56",
     "@substrate-system/input": "^0.0.33",
     "@substrate-system/redeye": "^0.1.9",
+    "@substrate-system/routes": "^5.0.5",
     "@substrate-system/stream": "^0.0.9",
     "@substrate-system/tapout": "^0.0.38",
     "@substrate-system/tapzero": "^0.10.15",
@@ -76,13 +82,15 @@
     "markdown-toc": "^1.2.0",
     "newneostandard": "^0.14.1",
     "node-datachannel": "^0.33.7",
+    "partysocket": "^1.3.0",
     "preact": "^10.29.3",
+    "route-event": "^8.1.6",
     "tap-spec": "^5.0.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.62.0",
     "vite": "^8.1.0",
     "wait-on": "^9.5.1",
-    "wrangler": "^4.170.0",
+    "wrangler": "^4.171.0",
     "ws": "^8.23.1"
   },
   "author": "nichoth <nichoth@nichoth.com> (https://nichoth.com)",

@@ -1,0 +1,19 @@
+// The relay tests' Worker. See `index.ts`.
+{
+    "$schema": "../../../node_modules/wrangler/config-schema.json",
+    "name": "rtcstream-relay-fixture",
+    "main": "index.ts",
+    "compatibility_date": "2026-11-01",
+    "durable_objects": {
+        "bindings": [
+            { "name": "ROOMS", "class_name": "Room" },
+            { "name": "CUSTOM_ROOMS", "class_name": "CustomRoom" }
+        ]
+    },
+    "migrations": [
+        { "tag": "v1", "new_sqlite_classes": ["Room", "CustomRoom"] }
+    ],
+    "vars": {
+        "ORIGIN_SUFFIX": ".preview.example"
+    }
+}

@@ -35,7 +35,7 @@ jobs:
       - name: Build
         run: npm run build-example
         env:
-          # The deployed relay (`npm run deploy:relay`), from a
+          # The deployed relay (`npm run deploy:example-server`), from a
           # repository variable.
           VITE_RELAY_URL: ${{ vars.RELAY_URL }}
       - name: Upload artifact

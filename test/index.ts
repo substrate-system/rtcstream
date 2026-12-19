@@ -18,6 +18,7 @@ import './adapters.js'
 import './lifecycle.js'
 import './limit.js'
 import './files.js'
+import './relay-checks.js'
 
 test('a string round-trips as an identical string', async t => {
     const pair = channelPair()

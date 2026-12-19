@@ -1,6 +1,7 @@
 // Check the CommonJS build through the package's own `exports` map.
 // Run with `--no-experimental-require-module`, as on Node versions
 // without require(esm), so a CJS file that requires an ESM file fails.
+const { readFileSync } = require('node:fs')
 const results = []
 
 function check (name, fn) {
@@ -37,6 +38,44 @@ check('the /files CJS entry loads without require(esm)', () => {
     const files = require('@substrate-system/rtcstream/files')
     return typeof files.sendFile === 'function' &&
         typeof files.receiveFiles === 'function'
+})
+
+check('the /relay CJS entry loads with the five close codes', () => {
+    const { CLOSE } = require('@substrate-system/rtcstream/relay')
+    const codes = Object.values(CLOSE).sort()
+    return codes.join() === '4000,4001,4002,4003,4004'
+})
+
+check('the /relay CJS entry shares the main CJS entry', () => {
+    const entry = require.resolve('@substrate-system/rtcstream/relay')
+    require(entry)
+    const main = require.resolve('@substrate-system/rtcstream')
+    return require.cache[entry].children.some(m => m.filename === main)
+})
+
+check('the /relay CJS entry has the client functions', () => {
+    const relay = require('@substrate-system/rtcstream/relay')
+    return typeof relay.relaySignaling === 'function' &&
+        typeof relay.connectRelay === 'function'
+})
+
+check('the /relay/cloudflare CJS entry loads', () => {
+    const cf = require('@substrate-system/rtcstream/relay/cloudflare')
+    return typeof cf.createRelay === 'function'
+})
+
+check('the /relay/cloudflare CJS entry shares the /relay entry', () => {
+    const entry = require.resolve(
+        '@substrate-system/rtcstream/relay/cloudflare')
+    const shared = require.resolve('@substrate-system/rtcstream/relay')
+    return require.cache[entry].children.some(m => m.filename === shared)
+})
+
+check('the relay/cloudflare declarations need no Workers types', () => {
+    const entry = require.resolve(
+        '@substrate-system/rtcstream/relay/cloudflare')
+    const dts = readFileSync(entry.replace(/\.cjs$/, '.d.ts'), 'utf8')
+    return !dts.includes('@cloudflare/workers-types')
 })
 
 console.log('TAP version 13')

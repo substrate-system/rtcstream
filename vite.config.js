@@ -12,7 +12,7 @@ export default defineConfig(({ command, mode }) => {
     if (command === 'build' && mode !== 'development' &&
         !env.VITE_RELAY_URL) {
         throw new Error('VITE_RELAY_URL must be set for a ' + mode +
-            ' build (the deployed relay, `npm run deploy:relay`)')
+            ' build (the deployed relay, `npm run deploy:example-server`)')
     }
 
     return config
@@ -22,7 +22,7 @@ const config = {
     define: {
         global: 'globalThis'
     },
-    root: 'example',
+    root: 'example/client',
     plugins: [
         preact({
             devtoolsInProd: false,
@@ -51,7 +51,7 @@ const config = {
     build: {
         minify: false,
         cssMinify: 'lightningcss',
-        outDir: '../public',
+        outDir: '../../public',
         emptyOutDir: true,
         sourcemap: 'inline'
     }

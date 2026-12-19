@@ -23,7 +23,7 @@
     "declarationMap": true
   },
   "include": [
-    "example",
+    "example/client",
     "src/**/*",
     "test",
     "lib.es5.d.ts"

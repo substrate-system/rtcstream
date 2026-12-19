@@ -1,4 +1,4 @@
-// Relay run: start the relay Worker (`relay/`) in Miniflare through
+// Relay run: start the fixture Worker (`fixture/`) in Miniflare through
 // Wrangler's test harness, then run the relay tests (`index.ts`, bundled
 // for Node) in a child process against it.
 //
@@ -56,14 +56,9 @@ const stub = createServer((req, res) => {
     }))
 })
 
-const server = createTestHarness({
-    workers: [{
-        configPath: './relay/wrangler.jsonc',
-        // A short stale limit, so a test can see a silent socket
-        // evicted without a long wait.
-        vars: { STALE_MS: '1000' }
-    }]
-})
+const configPath = './test/relay/fixture/wrangler.jsonc'
+
+const server = createTestHarness({ workers: [{ configPath }] })
 
 let turnServer = null
 let badTurnServer = null
@@ -75,14 +70,14 @@ try {
     const turnApi = `http://127.0.0.1:${stub.address().port}/v1`
     turnServer = createTestHarness({
         workers: [{
-            configPath: './relay/wrangler.jsonc',
+            configPath,
             vars: { TURN_API: turnApi },
             secrets: { TURN_KEY_ID, TURN_API_TOKEN }
         }]
     })
     badTurnServer = createTestHarness({
         workers: [{
-            configPath: './relay/wrangler.jsonc',
+            configPath,
             vars: { TURN_API: turnApi },
             secrets: { TURN_KEY_ID, TURN_API_TOKEN: 'wrong-token' }
         }]
