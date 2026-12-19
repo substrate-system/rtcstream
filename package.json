@@ -90,7 +90,7 @@
     "typescript-eslint": "^8.62.0",
     "vite": "^8.1.0",
     "wait-on": "^9.5.1",
-    "wrangler": "^4.171.0",
+    "wrangler": "^4.176.0",
     "ws": "^8.23.1"
   },
   "author": "nichoth <nichoth@nichoth.com> (https://nichoth.com)",
